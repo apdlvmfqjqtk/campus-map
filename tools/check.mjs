@@ -7,10 +7,20 @@ import { levels, frameOf, example, room, validatePlan, blank, searchIndoor, prob
 import { makeInterior, disposeInterior } from '../src/indoor-model.js';
 import { landmark } from '../src/landmarks.js';
 const glb = readFileSync(new URL('../scene.glb', import.meta.url));
-const ns = nonsan(
-  glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.length),
-  JSON.parse(readFileSync(new URL('../roads.json', import.meta.url)))
+const sourceRoads = JSON.parse(readFileSync(new URL('../roads.json', import.meta.url)));
+const ns = nonsan(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.length), sourceRoads);
+assert.deepEqual(
+  ns.originalRoads.flatMap((line) => line.slice(1).map((p, i) => [...line[i], ...p])),
+  sourceRoads.map(([x, , z, u, , v]) => [x, z, u, v])
 );
+const walkIds = new Set();
+for (const road of ns.roads) {
+  if (road.walkId) {
+    assert(road.walkable && !walkIds.has(road.walkId));
+    walkIds.add(road.walkId);
+  } else assert(ns.originalRoads.includes(road.points));
+}
+console.log(sourceRoads.length, 'original segments,', walkIds.size, 'numbered walks');
 for (const campus of [ns, daejeon()]) {
   const { places } = campus;
   const { route, links, access } = network(campus);

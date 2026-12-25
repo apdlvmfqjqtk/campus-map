@@ -712,6 +712,95 @@ main {
 #settings input:checked:before {
   transform: translate(14px);
 }
+#walk-review {
+  color: var(--accent);
+  background: var(--tint);
+  width: 100%;
+  padding: 10px 0;
+  margin-top: 16px;
+  border-radius: 9px;
+  font-size: 14px;
+}
+#walk {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border-radius: 0;
+  padding: 0;
+  overflow: hidden;
+}
+#walk[open] {
+  display: flex;
+  flex-direction: column;
+}
+.walk-frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  background: var(--soft);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.walk-frame canvas {
+  flex: none;
+  margin: auto;
+  width: 100%;
+  height: auto;
+  touch-action: none;
+}
+.walk-bar, .walk-tabs, .walk-bar label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.walk-bar {
+  gap: 9px;
+  padding: 8px 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.walk-bar button {
+  min-width: 36px;
+  height: 36px;
+  padding: 0 9px;
+  border-radius: 8px;
+}
+.walk-bar button[aria-pressed="true"], #walk-save {
+  background: var(--accent);
+  color: var(--bg);
+}
+#walk-pen[aria-pressed="true"] {
+  background: #ce0346;
+  color: white;
+}
+.walk-bar input {
+  accent-color: var(--accent);
+  margin: 0 5px 0 0;
+}
+.walk-tabs {
+  border-radius: 10px;
+  padding: 3px;
+  background: var(--soft);
+}
+#walk-tip {
+  font-size: 13px;
+  color: var(--sub);
+  font-weight: 500;
+}
+@media (max-width: 620px) {
+  .walk-bar {
+    flex-wrap: wrap;
+    padding: 6px 3px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .walk-bar button { padding: 0 6px; }
+  #walk-tip { width: 100%; text-align: center; }
+  #walk-save i { display: none; }
+}
 .hints,
 #toast {
   position: absolute;

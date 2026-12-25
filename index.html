@@ -68,6 +68,7 @@
       <h2>지도 설정</h2>
       <label>장소 이름<input type="checkbox" id="names" checked></label>
       <label>나무 표시<input type="checkbox" id="trees" checked></label>
+      <button id="walk-review"><i data-icon="map"></i>2D 보행로 비교</button>
     </section>
     <button id="compass" class="control" title="북쪽으로 정렬" aria-label="북쪽으로 정렬">
       <b>N</b>
@@ -91,6 +92,28 @@
     <div id="toast" role="status" hidden></div>
   </main>
 
+  <dialog id="walk" aria-label="논산 글로컬캠퍼스 보행로 비교">
+    <div class="walk-bar">
+      <div class="walk-tabs">
+        <button id="walk-current" aria-pressed="true">현재 지도</button>
+        <button id="walk-original" aria-pressed="false">원본 길</button>
+      </div>
+      <label><input id="walk-ids" type="checkbox" checked>번호</label>
+      <button id="walk-save"><i data-icon="download"></i>PNG 저장</button>
+      <button id="walk-close" aria-label="보행로 비교 닫기"><i data-icon="x"></i></button>
+    </div>
+    <div class="walk-frame">
+      <canvas width="3280" height="2520" aria-label="논산 캠퍼스 전체 보행로, 위쪽이 북쪽입니다"></canvas>
+    </div>
+    <div class="walk-bar">
+      <button id="walk-out" aria-label="축소"><i data-icon="minus"></i></button>
+      <button id="walk-fit">전체</button>
+      <button id="walk-in" aria-label="확대"><i data-icon="plus"></i></button>
+      <button id="walk-pen" aria-pressed="false"><i data-icon="pencil"></i>펜</button>
+      <button id="walk-undo" aria-label="그림 한 획 취소" disabled><i data-icon="undo-2"></i></button>
+      <span id="walk-tip" role="status"></span>
+    </div>
+  </dialog>
   <dialog id="guide">
     <div class="dialog-head"><h2>지도 이용 안내</h2><button aria-label="닫기" id="close-guide"><i data-icon="x"></i></button></div>
     <p id="address"></p>
@@ -109,7 +132,7 @@
     <p>논산 건물 외형은 <a href="https://www.konyang.ac.kr/kor/sub01_02_02_02.do" target="_blank" rel="noopener">글로컬캠퍼스 전경</a>을 참고한 개략 모델입니다. 학교의 <a href="https://www.konyang.ac.kr/kor/sub06_06_01_02.do" target="_blank" rel="noopener">편의시설</a>, <a href="https://www.konyang.ac.kr/kor/sub06_09_05.do" target="_blank" rel="noopener">학과 행정실</a>, <a href="https://www.konyang.ac.kr/insung/sub02_01.do" target="_blank" rel="noopener">인성관 시설현황</a>에서 상세 정보를 확인하세요.</p>
     <p>건물 사진·시설 정보는 <a href="https://www.konyang.ac.kr/cyber/" target="_blank" rel="noopener">건양대학교 캠퍼스투어</a>, 로고는 <a href="https://www.konyang.ac.kr/kor.do" target="_blank" rel="noopener">건양대학교</a>, 지도 자료는 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors (ODbL)</a>를 참고했습니다.</p>
   </dialog>
-  <script>if(location.protocol==='file:') location.replace('./dist/Konyang-Campus-Map.html');</script>
+  <script>if(location.protocol==='file:') location.replace('./dist/Konyang-Campus-Map.html'+location.hash);</script>
   <script type="module" src="./src/app.js"></script>
 </body>
 </html>

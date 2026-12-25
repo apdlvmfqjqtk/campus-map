@@ -6,6 +6,7 @@ import { getPlan, searchIndoor, levels } from './indoor.js';
 import { createStudio } from './studio.js';
 import { escapeText } from './blueprint.js';
 import { loadEntries, entryText, createEntryEditor } from './entrances.js';
+import { setupWalkReview } from './walk-review.js';
 
 const $ = (s) => document.querySelector(s);
 const assets = JSON.parse($('#assets')?.textContent || '{}');
@@ -442,6 +443,7 @@ function select(p) {
 }
 function loadCampus(key) {
   campus = campuses[key];
+  $('#walk-review').hidden = key !== 'ns';
   graph = network(campus);
   selected = path = currentFloor = null;
   tab = 'list';
@@ -642,6 +644,7 @@ async function init() {
   );
   loadCampus('ns');
   events();
+  setupWalkReview(campuses.ns);
   if (location.hash === '#indoor') indoors();
   requestAnimationFrame(() => ($('#loading').hidden = true));
 }
