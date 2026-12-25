@@ -1,10 +1,11 @@
 import * as T from '../vendor/three.module.min.js';
 import { categories, METRES } from './campus.js';
-import { distance, inside } from './paths.js';
+import { distance, inside, clearSegment } from './paths.js';
 import { build } from './model.js';
 import { getPlan, frameOf, types } from './indoor.js';
 import { makeInterior, disposeInterior, roomTags } from './indoor-model.js';
 import { icon } from './icons.js';
+import { entryBearing } from './entrances.js';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
@@ -13,7 +14,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 const topDown = Math.PI / 2;
 const elevation = 0.79;
 
-export function createView(select, notify, openPlan) {
+export function createView(select, notify, openPlan, openEntry) {
   const canvas = $('#scene'),
     map = $('#map'),
     labels = $('#labels'),
@@ -61,6 +62,7 @@ export function createView(select, notify, openPlan) {
   const ray = new T.Raycaster(),
     pointer = new T.Vector2();
   const markers = new Map(),
+    pins = [],
     endpoints = [];
   const cache = new Map();
   function layout() {
@@ -210,18 +212,35 @@ export function createView(select, notify, openPlan) {
     if (route) {
       const d = route.points.map((p) => project(p).map(Math.round).join(',')).join(' L');
       for (const line of svg.children) line.setAttribute('d', 'M' + d);
-      for (const [i, p] of [route.from, route.to].entries()) {
-        const [x, y] = project(p.door),
+      const origin = project(route.points[0]);
+      for (const [i, point] of [route.points[0], route.points.at(-1)].entries()) {
+        const [x, y] = project(point),
           el = endpoints[i];
-        const overlap =
-          i &&
-          Math.abs(x - project(route.from.door)[0]) < 155 &&
-          Math.abs(y - project(route.from.door)[1]) < 42;
+        const overlap = i && Math.abs(x - origin[0]) < 180 && Math.abs(y - origin[1]) < 62;
         el.classList.toggle('below', !!overlap);
         el.style.left = x + 'px';
         el.style.top = y + (overlap ? 8 : -7) + 'px';
-        occupied.push([x - 78, y - 44, x + 78, y + 7]);
+        occupied.push([x - 90, y - 60, x + 90, y + 7]);
       }
+    }
+    for (const { entry, el } of pins) {
+      const [x, y] = project(entry.point);
+      const reach = chosen?.wallHeight / Math.tan(state.tilt);
+      // A ground-level pin on the far side should not appear on the roof.
+      el.hidden =
+        !!floor ||
+        !!route ||
+        !chosen ||
+        (!flat &&
+          !clearSegment(
+            entry.point,
+            [entry.point[0] + Math.sin(state.angle) * reach, entry.point[1] + Math.cos(state.angle) * reach],
+            [chosen]
+          ));
+      if (el.hidden) continue;
+      el.style.left = x + 'px';
+      el.style.top = y + 'px';
+      occupied.push([x - 20, y - 20, x + 20, y + 20]);
     }
     for (const p of priority) {
       if (!p || seen.has(p)) continue;
@@ -325,6 +344,7 @@ export function createView(select, notify, openPlan) {
     campus = plan;
     chosen = hovered = route = filter = null;
     markers.clear();
+    pins.length = 0;
     endpoints.length = 0;
     labels.replaceChildren();
     svg.replaceChildren();
@@ -438,21 +458,44 @@ export function createView(select, notify, openPlan) {
     if (markers.size && (label || chosen)) measure();
     schedule();
   }
-  function focus(p) {
+  function focus(p, entryIndex) {
     showFloor(null);
     chosen = p;
+    for (const pin of pins) pin.el.remove();
+    pins.length = 0;
+    if (p?.levels)
+      p.entries.forEach((entry, i) => {
+        const el = document.createElement('button');
+        el.className = 'door-pin';
+        el.classList.toggle('inspecting', entryIndex === i);
+        el.classList.toggle('inactive', !entry.enabled);
+        el.textContent = String(i + 1);
+        el.title = entry.name + ' · ' + (!entry.enabled ? '사용 안 함' : entry.manual ? '직접 지정' : '추정');
+        el.setAttribute('aria-label', el.title + ' 위치 수정');
+        el.onclick = () => openEntry(p, i);
+        labels.append(el);
+        pins.push({ entry, el });
+      });
     hovered = null;
     tint();
     if (!p) return;
     layout();
     currentHome = false;
-    const k = Math.min(13, Math.max(homeScale * 1.6, Math.min(areaW / 79, areaH / 54)));
-    const shift = flat ? 0 : (p.height * 0.4 + 1) / Math.tan(elevation);
+    const entry = p.entries[entryIndex] || p.entries.find((e) => e.enabled);
+    const close = entryIndex !== undefined;
+    const angle = flat ? 0 : entry ? entryBearing(p, entry.point) + 0.24 : state.angle;
+    const tilt = flat ? topDown : close ? 0.95 : elevation;
+    const k = close
+      ? Math.min(23, areaW / 33, areaH / 25)
+      : Math.min(13, Math.max(homeScale * 1.6, Math.min(areaW / 79, areaH / 54)));
+    const shift = close ? 3.4 : flat ? 0 : (p.height * 0.4 + 1) / Math.tan(tilt);
+    const target = close ? entry.point : p.pos;
     animate({
-      x: p.pos[0] - Math.sin(state.angle) * shift,
-      z: p.pos[1] - Math.cos(state.angle) * shift,
+      x: target[0] - Math.sin(angle) * shift,
+      z: target[1] - Math.cos(angle) * shift,
       scale: k,
-      tilt: flat ? topDown : elevation,
+      tilt,
+      angle,
     });
   }
   function fitRoute() {
@@ -492,7 +535,14 @@ export function createView(select, notify, openPlan) {
         svg.append(document.createElementNS('http://www.w3.org/2000/svg', 'path'));
         const el = document.createElement('span');
         el.className = 'endpoint' + (i ? ' end' : '');
+        const entry = i ? route.toEntry : route.fromEntry;
         el.textContent = (i ? '도착 · ' : '출발 · ') + p.name;
+        if (entry && p.entries.length > 1) {
+          const sub = document.createElement('small');
+          sub.textContent = entry.name;
+          el.append(sub);
+        }
+        if (entry) el.title = entry.name + ' · ' + (entry.manual ? '직접 지정' : '추정');
         labels.append(el);
         endpoints.push(el);
       }
@@ -624,6 +674,11 @@ export function createView(select, notify, openPlan) {
   });
   return {
     load,
+    refreshAccess(graph) {
+      model.refreshAccess(graph.links);
+      if (renderer) renderer.shadowMap.needsUpdate = true;
+      schedule();
+    },
     layout,
     home,
     focus,

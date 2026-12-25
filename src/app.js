@@ -5,6 +5,7 @@ import { icon } from './icons.js';
 import { getPlan, searchIndoor, levels } from './indoor.js';
 import { createStudio } from './studio.js';
 import { escapeText } from './blueprint.js';
+import { loadEntries, entryText, createEntryEditor } from './entrances.js';
 
 const $ = (s) => document.querySelector(s);
 const assets = JSON.parse($('#assets')?.textContent || '{}');
@@ -40,6 +41,9 @@ let campuses,
   tab = 'list',
   from = '',
   to = '',
+  fromEntry = -1,
+  toEntry = -1,
+  editEntries,
   path,
   toastTimer;
 let listTop = 0,
@@ -209,7 +213,13 @@ function detail(p) {
       <div class="detail-head"><h2>${p.name}</h2>${saveButton(p)}</div>
       <p class="detail-tag"><b class="category-dot" style="--tone:${tone}">${icon(symbol, 12)}</b>${type} · ${campus.name}</p>
       <div class="direction-actions"><button class="secondary" id="origin">${icon('circle-dot', 17)}출발</button><button class="primary" id="destination">${icon('navigation', 17)}도착</button></div>
-      ${p.levels ? '<button id="open-plan"></button>' : ''}
+      ${
+        p.levels
+          ? `<button id="open-plan"></button>
+        <button id="edit-entries">${icon('door-open', 17)}출입문 설정<span>${p.entries.filter((e) => e.enabled).length}개 사용</span>${icon('chevron-right', 15)}</button>
+        <div class="door-list">${p.entries.map((e, i) => `<button data-door="${i}" title="출입문 위치 보기"><b>${i + 1}</b>${escapeText(e.name)}<small>${!e.enabled ? '사용 안 함' : e.manual ? '직접 지정' : '추정'}</small>${icon('map-pin', 15)}</button>`).join('')}</div>`
+          : ''
+      }
       <h3>주요 시설</h3>
       <p class="note">${p.summary}</p>
       ${p.departments.length ? '<h3>관련 학과·전공</h3><p class="note">' + p.departments.join(' · ') + '</p>' : ''}
@@ -234,17 +244,45 @@ function detail(p) {
       }
     </div>`;
   handleFloor(currentFloor);
+  if (p.levels) {
+    $('#edit-entries').onclick = () => editEntries(campus, p);
+    content.querySelectorAll('[data-door]').forEach(
+      (btn) =>
+        (btn.onclick = () => {
+          handleFloor(null);
+          view.focus(p, Number(btn.dataset.door));
+        })
+    );
+  }
   $('#back').onclick = () => select(null);
   $('#origin').onclick = () => {
     from = p.id;
-    if (to === from) to = '';
+    fromEntry = -1;
+    if (to === from) {
+      to = '';
+      toEntry = -1;
+    }
     switchTab('route');
   };
   $('#destination').onclick = () => {
     to = p.id;
-    if (from === to) from = '';
+    toEntry = -1;
+    if (from === to) {
+      from = '';
+      fromEntry = -1;
+    }
     switchTab('route');
   };
+}
+function doorField(id, place, index, label) {
+  if (!place?.levels) return '';
+  const options = place.entries
+    .map(
+      (e, i) =>
+        `<option value="${i}" ${!e.enabled ? 'disabled' : ''} ${i === index ? 'selected' : ''}>${escapeText(e.enabled ? entryText(e) : e.name + ' · 사용 안 함')}</option>`
+    )
+    .join('');
+  return `<label class="door-field">${icon('door-open', 15)}<span>${label}</span><select id="${id}" aria-label="${label} 출입문"><option value="-1">최단 경로 자동 선택</option>${options}</select></label>`;
 }
 function planner() {
   const preview = $('#route-preview');
@@ -265,7 +303,9 @@ function planner() {
   content.innerHTML = `<div class="planner">
     <div class="fields">
       <label><b>출발</b><select id="from" aria-label="출발지"><option value="">출발지 선택</option>${options}</select></label>
+      ${doorField('from-entry', byId(from), fromEntry, '나갈 문')}
       <label><b>도착</b><select id="to" aria-label="도착지"><option value="">도착지 선택</option>${options}</select></label>
+      ${doorField('to-entry', byId(to), toEntry, '들어갈 문')}
       <button id="swap" title="출발지와 도착지 바꾸기" aria-label="출발지와 도착지 바꾸기">${icon('arrow-up-down')}</button>
     </div>
     <button class="primary" id="find" ${from && to ? '' : 'disabled'}>${icon('route', 18)}도보 길찾기</button>
@@ -274,6 +314,7 @@ function planner() {
         ? `<div class="journey">
       <div class="route-summary"><strong>도보 약 ${Math.max(1, Math.round(path.metres / 70))}분</strong><span>${path.metres} m</span></div>
       <p>${path.from.name} → ${path.to.name}</p>
+      ${[path.fromEntry, path.toEntry].map((e, i) => (e ? `<div class="journey-entry"><b>${i ? '도착' : '출발'}</b>${escapeText(entryText(e))}</div>` : '')).join('')}
     </div><button class="secondary" id="reset-route">${icon('rotate-ccw', 16)}길찾기 초기화</button>`
         : ''
     }
@@ -283,6 +324,8 @@ function planner() {
   $('#from').value = from;
   $('#to').value = to;
   const change = () => {
+    if (from !== $('#from').value) fromEntry = -1;
+    if (to !== $('#to').value) toEntry = -1;
     from = $('#from').value;
     to = $('#to').value;
     path = null;
@@ -290,8 +333,15 @@ function planner() {
     planner();
   };
   $('#from').onchange = $('#to').onchange = change;
+  for (const el of content.querySelectorAll('.door-field select'))
+    el.onchange = () => {
+      if (el.id === 'from-entry') fromEntry = Number(el.value);
+      else toEntry = Number(el.value);
+      if (path) find();
+    };
   $('#swap').onclick = () => {
     [from, to] = [to, from];
+    [fromEntry, toEntry] = [toEntry, fromEntry];
     if (path) find();
     else planner();
   };
@@ -299,6 +349,7 @@ function planner() {
   if (path)
     $('#reset-route').onclick = () => {
       from = to = '';
+      fromEntry = toEntry = -1;
       path = null;
       view.showRoute(null);
       view.home();
@@ -310,8 +361,10 @@ function find() {
     notify('출발지와 도착지를 다르게 선택해 주세요.');
     return;
   }
-  path = graph.route(byId(from), byId(to));
+  path = graph.route(byId(from), byId(to), fromEntry, toEntry);
   if (!path) {
+    view.showRoute(null);
+    planner();
     notify('두 장소 사이의 경로를 찾을 수 없어요.');
     return;
   }
@@ -354,11 +407,16 @@ function switchTab(name) {
 function select(p) {
   if (tab === 'route') {
     if (!p) return;
-    if (!from) from = p.id;
-    else if (!to) to = p.id;
-    else {
+    if (!from) {
+      from = p.id;
+      fromEntry = -1;
+    } else if (!to) {
+      to = p.id;
+      toEntry = -1;
+    } else {
       from = p.id;
       to = '';
+      fromEntry = toEntry = -1;
     }
     path = null;
     view.showRoute(null);
@@ -388,6 +446,7 @@ function loadCampus(key) {
   selected = path = currentFloor = null;
   tab = 'list';
   from = to = '';
+  fromEntry = toEntry = -1;
   query.value = '';
   category.innerHTML =
     '<option value="">전체 유형</option>' +
@@ -526,7 +585,7 @@ function events() {
     if (!e.target.closest('#layers,#settings')) settings(false);
   });
   document.addEventListener('keydown', (e) => {
-    if ($('#guide').open || $('#studio').open || e.defaultPrevented) return;
+    if (document.querySelector('dialog[open]') || e.defaultPrevented) return;
     if (e.key === '/' && e.target !== query && !e.ctrlKey) {
       e.preventDefault();
       switchTab('list');
@@ -549,6 +608,15 @@ async function init() {
     fetch(file('roads.json')).then((r) => r.json()),
   ]);
   campuses = { ns: nonsan(model, roads), dj: daejeon() };
+  Object.values(campuses).forEach(loadEntries);
+  editEntries = createEntryEditor((p, next) => {
+    graph = next;
+    if (from === p.id) fromEntry = -1;
+    if (to === p.id) toEntry = -1;
+    view.refreshAccess(graph);
+    select(p);
+    notify(p.name + ' 출입문을 저장하고 길찾기에 반영했습니다.');
+  });
   studio = createStudio(campuses, (p, level) => {
     const next = Object.values(campuses).find((c) => c.places.includes(p));
     if (next !== campus) loadCampus(next.key);
@@ -566,7 +634,12 @@ async function init() {
       selected ? currentFloor : null
     );
   $('#indoor-launch').onclick = indoors;
-  view = createView(select, notify, (index) => studio.open(selected, currentFloor, index));
+  view = createView(
+    select,
+    notify,
+    (index) => studio.open(selected, currentFloor, index),
+    (p, i) => editEntries(campus, p, i)
+  );
   loadCampus('ns');
   events();
   if (location.hash === '#indoor') indoors();

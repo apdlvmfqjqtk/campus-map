@@ -132,19 +132,20 @@ function library(parts, h) {
 }
 
 function concert(parts, h) {
-  const f = frame(parts, 48.6, 0.6, -0.067);
+  const roof = frame(parts, 48.6, 0.6, -0.067);
   // The auditorium under the red pitched roof and the tall fly tower to its east.
-  f.box(ivory, -2.34, h + 0.54, -7.7, 14.3, 1.35, 11.62);
-  gable(f, -2.34, h + 1.17, -7.7, 14.35, 11.74, 2.16);
-  f.box('#e0dad2', 7.23, h / 2 + 0.84, -8.15, 5.02, h + 1.68, 13.5);
-  f.box(ivory, 7.23, h + 1.76, -8.15, 5.17, 0.27, 13.7);
+  roof.box(ivory, -2.34, h + 0.54, -7.7, 14.3, 1.35, 11.62);
+  gable(roof, -2.34, h + 1.17, -7.7, 14.35, 11.74, 2.16);
+  roof.box('#e0dad2', 7.23, h / 2 + 0.84, -8.15, 5.02, h + 1.68, 13.5);
+  roof.box(ivory, 7.23, h + 1.76, -8.15, 5.17, 0.27, 13.7);
+  // The curved foyer faces the library plaza on the short west side.
+  const f = frame(parts, 37.94, -6.5, Math.PI / 2 - 0.067);
   for (const side of [-1, 1]) {
-    f.box(stone, side * 7.8, h / 2, 0.18, 4.7, h, 0.7);
-    f.box(dark, side * 7.6, h * 0.47, 0.6, 1.66, h * 0.73, 0.16);
-    f.box(glass, side * 7.6, h * 0.47, 0.72, 1.39, h * 0.7, 0.12);
-    f.box('#417589', side * 10.14, h * 0.47, -7.72, 0.12, h * 0.76, 14);
-    for (let j = 0; j < 6; j++) f.box(ivory, side * 10.24, h * 0.46, -1.88 - j * 2.36, 0.27, h * 0.9, 1.6);
-    f.box('#396681', side * 10.15, h * 0.52, -2.11, 0.26, h * 0.94, 0.76);
+    f.box(stone, side * 6.84, h / 2, 0.18, 2.08, h, 0.7);
+    f.box(glass, side * 6.84, h * 0.47, 0.6, 1.05, h * 0.73, 0.16);
+    f.box('#417589', side * 7.86, h * 0.47, -10.1, 0.2, h * 0.76, 20);
+    for (let j = 0; j < 8; j++) f.box(ivory, side * 7.98, h * 0.46, -1.32 - j * 2.5, 0.27, h * 0.9, 1.7);
+    f.box('#396681', side * 8, h * 0.52, -2.48, 0.26, h * 0.94, 0.76);
   }
   f.box(glass, 0, 1.52, 0.18, 10.5, 3.02, 0.85);
   for (let i = -4; i <= 4; i++) f.box(trim, i * 1.14, 1.45, 0.63, 0.09, 2.87, 0.14);
@@ -279,7 +280,7 @@ export function landmark(p, parts, h) {
     case 'c1': {
       stairTower(parts, -8.26, 51.66, h, 4);
       const f = frame(parts, -26, 56.08, -0.066);
-      porch(f, 8.2);
+      porch(frame(parts, -16.5, 55.4, -0.066), 8.2);
       roofAccess(f, 12, -3.5, h);
       roofAccess(f, -9, -3.6, h);
       return;
@@ -301,7 +302,9 @@ export function landmark(p, parts, h) {
     }
     case 'c5': {
       const f = frame(parts, 87, -6.49, -0.073);
-      porch(f, 6.62);
+      porch(frame(parts, 82, -6.14, -0.073), 6.62);
+      porch(frame(parts, 101.1, 6, Math.PI / 2 - 0.073), 4.8);
+      porch(frame(parts, 108.3, 5.3, -Math.PI / 2 - 0.073), 4.8);
       for (const i of [-6.4, 10.5]) roofAccess(f, i, -5, h);
       roofAccess(f, 8.2, 23, h);
       f.box(dark, 17.6, h / 2, 27.9, 2.25, h, 0.62);
@@ -310,7 +313,7 @@ export function landmark(p, parts, h) {
     }
     case 'c6': {
       const f = frame(parts, 83, -33.29, -0.04);
-      porch(f, 6.3);
+      porch(frame(parts, 85, -33.42, -0.04), 6.3);
       roofAccess(f, -6, -5, h);
       roofAccess(f, 16, -4, h);
       return;

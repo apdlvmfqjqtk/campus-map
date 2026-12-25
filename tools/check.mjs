@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { nonsan, daejeon, findFacility, METRES } from '../src/campus.js';
-import { network, inside, between, distance } from '../src/paths.js';
+import { network, inside, between, distance, clearSegment, approach } from '../src/paths.js';
+import { snapEntry, validateEntries } from '../src/entrances.js';
 import assert from 'node:assert/strict';
 import { levels, frameOf, example, room, validatePlan, blank, searchIndoor, problem } from '../src/indoor.js';
 import { makeInterior, disposeInterior } from '../src/indoor-model.js';
@@ -12,7 +13,27 @@ const ns = nonsan(
 );
 for (const campus of [ns, daejeon()]) {
   const { places } = campus;
-  const { route, links } = network(campus);
+  const { route, links, access } = network(campus);
+  const blocks = places.filter((p) => p.levels);
+  for (const p of blocks) {
+    for (const [i, a] of p.outline.entries()) {
+      const mid = between(a, p.outline[(i + 1) % p.outline.length], 0.5);
+      const test = approach(campus, p, snapEntry(p, mid, campus));
+      assert(test, p.name + ' wall ' + i);
+      for (let j = 1; j < test.points.length; j++)
+        assert(clearSegment(test.points[j - 1], test.points[j], blocks));
+    }
+    assert.deepEqual(
+      validateEntries(campus, p, { version: 1, building: p.id, entries: p.entries }),
+      p.entries
+    );
+    for (const [i, e] of p.entries.entries()) {
+      assert(access.has(e), p.name + ' / ' + e.name);
+      const other = places.find((q) => q !== p);
+      assert.equal(route(p, other, i).fromEntry, e);
+      assert.equal(route(other, p, -1, i).toEntry, e);
+    }
+  }
   const errors = new Set();
   let count = 0;
   for (const a of places) {
@@ -25,8 +46,16 @@ for (const campus of [ns, daejeon()]) {
         continue;
       }
       assert(path.metres > 0 && path.metres < 2000);
-      assert.deepEqual(path.points[0], a.door);
-      assert.deepEqual(path.points.at(-1), b.door);
+      assert(a.levels ? a.entries.includes(path.fromEntry) : !path.fromEntry);
+      assert(b.levels ? b.entries.includes(path.toEntry) : !path.toEntry);
+      assert.deepEqual(path.points[0], path.fromEntry?.point ?? a.door);
+      assert.deepEqual(path.points.at(-1), path.toEntry?.point ?? b.door);
+      if (a.entries.length > 1 || b.entries.length > 1) {
+        const distances = [];
+        for (let i = 0; i < Math.max(1, a.entries.length); i++)
+          for (let j = 0; j < Math.max(1, b.entries.length); j++) distances.push(route(a, b, i, j).metres);
+        assert.equal(path.metres, Math.min(...distances));
+      }
       count++;
     }
   }
@@ -41,8 +70,30 @@ for (const campus of [ns, daejeon()]) {
       }
     }
   }
-  console.log(campus.name, count, 'routes', ...errors);
+  for (const [a, b] of links) assert(clearSegment(a, b, blocks), 'Connector crosses a building');
+  console.log(campus.name, count, 'routes', access.size, 'entrances', ...errors);
   assert.equal(errors.size, 0);
+}
+
+{
+  const p = ns.places.find((p) => p.id === 'c3'),
+    stadium = ns.places.find((p) => p.id === 'c21');
+  const changed = structuredClone(p);
+  const site = { ...ns, places: ns.places.map((q) => (q === p ? changed : q)) };
+  const check = (entries) => validateEntries(site, changed, { version: 1, building: p.id, entries });
+  assert.equal(network(ns).route(stadium, p).toEntry, p.entries[1]);
+  changed.entries[1].enabled = false;
+  const disabled = network(site);
+  assert.equal(disabled.route(stadium, changed).toEntry, changed.entries[0]);
+  assert.equal(disabled.route(stadium, changed, -1, 1), null);
+  const manual = { name: '북문', point: snapEntry(p, [-33, 16]), enabled: true, manual: true };
+  changed.entries = check([manual]);
+  assert.deepEqual(network(site).route(changed, stadium).points[0], manual.point);
+  assert.throws(() => check([{ ...manual, point: p.pos }]));
+  assert.throws(() => check([{ ...manual, enabled: false }]));
+  assert.throws(() => check([manual, manual]));
+  assert.throws(() => check([{ ...manual, point: [Infinity, 0] }]));
+  console.log('Door placement, automatic selection, manual routing and exclusions OK');
 }
 
 const buildings = [...ns.places, ...daejeon().places].filter((p) => p.levels);

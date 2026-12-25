@@ -39,14 +39,76 @@ function intersect(s, t) {
   }
 }
 
-// Use the same paths for rendering and routing. Insert entrances and split
-// intersecting roads into edges so a route follows each turn in the model.
-export function network(campus) {
-  const segments = campus.roads
+function walkways(campus) {
+  return campus.roads
     .filter((line) => line.walkable)
     .flatMap((line) =>
       line.points.slice(1).map((b, i) => ({ a: line.points[i], b, stops: [line.points[i], b] }))
     );
+}
+
+// Reject shortcuts through a building, including re-entrant courtyards.
+export function clearSegment(a, b, buildings) {
+  const line = { a, b, stops: [] };
+  for (const p of buildings) {
+    if (inside(a, p.outline) || inside(b, p.outline)) return false;
+    for (let i = 0; i < p.outline.length; i++) {
+      intersect(line, { a: p.outline[i], b: p.outline[(i + 1) % p.outline.length], stops: [] });
+      if (line.stops.length) return false;
+    }
+  }
+  return true;
+}
+
+// Use the same connector for editor previews and actual routes. If the nearest
+// road is behind the facade, try visible road segments and the building corners.
+export function approach(campus, p, point, segments = walkways(campus)) {
+  const buildings = campus.places.filter((b) => b.levels);
+  const seen = new Set(),
+    open = new Map([[point, { points: [point], cost: 0 }]]);
+  let best = null,
+    corners;
+  while (open.size) {
+    let a;
+    for (const [q, v] of open) if (!a || v.cost < open.get(a).cost) a = q;
+    const { points, cost } = open.get(a);
+    open.delete(a);
+    seen.add(a);
+    if (best && cost >= best.cost) break;
+    const candidates = segments
+      .map((s) => {
+        const q = closest(a, s.a, s.b);
+        return { s, q, d: cost + distance(a, q) };
+      })
+      .sort((u, v) => u.d - v.d);
+    for (const { s, q, d } of candidates) {
+      if (best && d >= best.cost) break;
+      if (!clearSegment(a, q, buildings)) continue;
+      best = { points: [...points, q], segment: s, cost: d };
+      if (a === point && d === candidates[0].d) return best;
+      break;
+    }
+    corners ??= p.outline.flatMap(([x, z]) =>
+      [
+        [-0.55, -0.55],
+        [0.55, -0.55],
+        [-0.55, 0.55],
+        [0.55, 0.55],
+      ].map(([dx, dz]) => [x + dx, z + dz])
+    );
+    for (const q of corners) {
+      const d = cost + distance(a, q);
+      if (seen.has(q) || d >= (best?.cost ?? Infinity) || d >= (open.get(q)?.cost ?? Infinity)) continue;
+      if (clearSegment(a, q, buildings)) open.set(q, { points: [...points, q], cost: d });
+    }
+  }
+  return best;
+}
+
+// Use the same paths for rendering and routing. Insert entrances and split
+// intersecting roads into edges so a route follows each turn in the model.
+export function network(campus) {
+  const segments = walkways(campus);
   const links = [];
   function snap(p, limit, skip) {
     let best;
@@ -64,7 +126,22 @@ export function network(campus) {
       links.push([p, best.q]);
     }
   }
-  campus.places.forEach((p) => snap(p.door, Infinity));
+  const access = new Map();
+  for (const p of campus.places) {
+    if (!p.levels) {
+      snap(p.door, Infinity);
+      continue;
+    }
+    for (const e of p.entries) {
+      if (!e.enabled) continue;
+      const link = approach(campus, p, e.point, segments);
+      if (!link) continue;
+      const { points, segment } = link;
+      access.set(e, points);
+      segment.stops.push(points.at(-1));
+      for (let i = 1; i < points.length; i++) links.push([points[i - 1], points[i]]);
+    }
+  }
   for (let i = 0; i < segments.length; i++) {
     const s = segments[i];
     for (let j = 0; j < i; j++) intersect(s, segments[j]);
@@ -88,19 +165,39 @@ export function network(campus) {
     for (let i = 1; i < stops.length; i++) edge(stops[i - 1], stops[i]);
   }
   links.forEach((pair) => edge(...pair));
-  function route(from, to) {
-    const start = node(from.door),
-      goal = node(to.door);
-    const cost = new Map([[start, 0]]),
+  function options(p, choice) {
+    if (!p.levels) return new Map([[node(p.door), null]]);
+    return new Map(
+      p.entries
+        .filter((e, i) => access.has(e) && (choice === -1 || i === choice))
+        .map((e) => [node(e.point), e])
+    );
+  }
+  function route(from, to, fromIndex = -1, toIndex = -1) {
+    const starts = options(from, fromIndex),
+      goals = options(to, toIndex);
+    if (!starts.size || !goals.size) return null;
+    const cost = new Map([...starts.keys()].map((n) => [n, 0])),
       prev = new Map(),
-      open = new Set([start]);
+      open = new Set(starts.keys());
     while (open.size) {
       let cur;
       for (const n of open) if (!cur || cost.get(n) < cost.get(cur)) cur = n;
-      if (cur === goal) {
+      if (goals.has(cur)) {
         const points = [];
-        for (let p = goal; p; p = prev.get(p)) points.unshift(p.pos);
-        return { points, metres: Math.round(cost.get(goal) * METRES), from, to };
+        let start = cur;
+        for (let p = cur; p; p = prev.get(p)) {
+          points.unshift(p.pos);
+          start = p;
+        }
+        return {
+          points,
+          metres: Math.round(cost.get(cur) * METRES),
+          from,
+          to,
+          fromEntry: starts.get(start),
+          toEntry: goals.get(cur),
+        };
       }
       open.delete(cur);
       for (const [n, w] of cur.edges) {
@@ -114,5 +211,5 @@ export function network(campus) {
     }
     return null;
   }
-  return { links, route };
+  return { links, route, access };
 }

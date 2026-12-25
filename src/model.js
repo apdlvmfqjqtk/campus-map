@@ -451,5 +451,17 @@ export function build(campus, links, webgl) {
   }
   group.add(misc.mesh());
   vegetation(trees, grove);
-  return { group, grove, targets };
+  // Only the walkways and nearby vegetation change when editing a door.
+  function refreshAccess(links) {
+    const next = terrain(campus, links, !webgl);
+    ground.image = next.canvas;
+    ground.needsUpdate = true;
+    for (const mesh of grove.children) {
+      mesh.dispose();
+      mesh.material.dispose();
+    }
+    grove.clear();
+    vegetation(next.trees, grove);
+  }
+  return { group, grove, targets, refreshAccess };
 }

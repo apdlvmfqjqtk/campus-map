@@ -134,6 +134,28 @@ const departments = {
   ],
 };
 
+// The tour shows canopies, not surveyed door positions or opening hours.
+// Keep each approach just outside its wall in the same coordinates as the roads.
+export function defaultEntries(p) {
+  if (!p.levels) return [];
+  const names = {
+    c0: '광장 쪽',
+    c1: '인문학관 쪽',
+    c2: '안뜰 쪽',
+    c3: '중앙 출입구',
+    c4: '분수대 쪽',
+    c5: '안뜰 북쪽',
+    c6: '의료공학관 쪽',
+    c7: '광장 쪽',
+    c8: '명곡정보관 쪽',
+    c13: '대운동장 쪽',
+  };
+  const entries = [[names[p.id] || '정면 출입구', p.door]];
+  if (p.id === 'c3') entries.push(['서편 출입구', [-57.1, 28.8]]);
+  if (p.id === 'c5') entries.push(['안뜰 동쪽', [99.9, 6]], ['동문 쪽', [109.8, 5.3]]);
+  return entries.map(([name, point]) => ({ name, point: [...point], enabled: true, manual: false }));
+}
+
 // Floor lists contain selected facilities from the university tour. The floor
 // counts used to draw facades are visual estimates only, never displayed as facts.
 function place(
@@ -155,7 +177,7 @@ function place(
         return [floor, rest.join(' ')];
       })
     : [];
-  return {
+  const p = {
     id,
     name,
     type,
@@ -169,6 +191,8 @@ function place(
     keywords,
     departments: departments[id] || [],
   };
+  p.entries = defaultEntries(p);
+  return p;
 }
 const road = (width, points, walkable = true) => ({ width, points, walkable });
 
@@ -240,7 +264,7 @@ export function nonsan(buffer, segments) {
       'study',
       '강의실 · 미디어 실습실',
       [-51, 74],
-      [-45, 80],
+      [-51.5, 69.1],
       g[4],
       5,
       'brick',
@@ -253,7 +277,7 @@ export function nonsan(buffer, segments) {
       'study',
       '강의실 · 취업상담실',
       [-23, 52],
-      [-26, 57],
+      [-16.5, 57.5],
       g[3],
       4,
       'brick',
@@ -266,7 +290,7 @@ export function nonsan(buffer, segments) {
       'study',
       '강의실 · 공학 실습실',
       [95, -9],
-      [87, -4],
+      [82, -4.7],
       g[8],
       5,
       'brick',
@@ -279,7 +303,7 @@ export function nonsan(buffer, segments) {
       'study',
       '산학협력단 · 학생창업공간',
       [87, -38],
-      [83, -32],
+      [85, -31.8],
       g[7],
       5,
       'brick',
@@ -291,7 +315,7 @@ export function nonsan(buffer, segments) {
       'sport',
       '대형 공연장 · 창업동아리실',
       [48, -7],
-      [49, 3.5],
+      [35.7, -6.4],
       g[6],
       3,
       'concert',
@@ -304,7 +328,7 @@ export function nonsan(buffer, segments) {
       'study',
       '로봇교육 · 푸드테크 연구 · 인성관',
       [44, -41],
-      [44, -36],
+      [44.6, -36],
       [
         [33, -44],
         [56, -46],
@@ -361,7 +385,7 @@ export function nonsan(buffer, segments) {
       'dorm',
       '인성관 · 다목적실',
       [57, -105],
-      [53, -102],
+      [57.5, -99],
       g[11],
       5,
       'dorm',
@@ -400,7 +424,7 @@ export function nonsan(buffer, segments) {
       'study',
       '군사교육 · 강의실',
       [-80, -75],
-      [-80, -70],
+      [-81.4, -69.4],
       rect(-80, -75, 14, 9, 0.25),
       3,
       'brick',
@@ -537,7 +561,7 @@ export function nonsan(buffer, segments) {
       'study',
       '바이오 산업 지원',
       [-102, 96],
-      [-103, 91],
+      [-100.7, 90.7],
       rect(-102, 96, 30, 8, 0.24),
       4,
       'brick'
@@ -649,8 +673,8 @@ export function nonsan(buffer, segments) {
         [63.29, -28.25],
       ],
       [
-        [49, 3.5],
-        [49, 12.2],
+        [35.7, -6.4],
+        [29.4, -6.4],
       ],
       [
         [65, -13],
@@ -662,7 +686,7 @@ export function nonsan(buffer, segments) {
         [62.8, -34],
       ],
       [
-        [87, -33],
+        [85, -31.8],
         [88, -21],
       ],
       [
@@ -746,7 +770,7 @@ export function nonsan(buffer, segments) {
       [53, 43, 15, 3, -0.28],
       [45, 16, 21, 2.5, -0.04],
       [1, -6, 3, 17, -0.02],
-      [33, 1, 3, 18, -0.03],
+      [33, 3, 3, 14, -0.03],
       [89, 7, 19, 5, -0.05],
       [115, -10, 3, 21, 0.08],
       [55, 5, 11, 3, 0],
