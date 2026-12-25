@@ -1,0 +1,364 @@
+import { rect } from './campus.js';
+import { distance, between } from './paths.js';
+
+export function randomSource(seed) {
+  return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+}
+
+export function terrain(campus, links, flat = false) {
+  const rng = randomSource(34698);
+  const size = 512,
+    scale = 6;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size * scale;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.scale(scale, scale);
+  ctx.lineJoin = ctx.lineCap = 'round';
+  function path(points, close = false) {
+    ctx.beginPath();
+    ctx.moveTo(...points[0]);
+    for (const p of points.slice(1)) ctx.lineTo(...p);
+    if (close) ctx.closePath();
+  }
+  function fill(points, color) {
+    path(points, true);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+  function line(points, color, width, close = false) {
+    path(points, close);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+  function disk(x, z, r, c) {
+    ctx.beginPath();
+    ctx.arc(x, z, r, 0, Math.PI * 2);
+    ctx.fillStyle = c;
+    ctx.fill();
+  }
+  function ring(x, z, r, c, w) {
+    ctx.beginPath();
+    ctx.arc(x, z, r, 0, Math.PI * 2);
+    ctx.strokeStyle = c;
+    ctx.lineWidth = w;
+    ctx.stroke();
+  }
+  function block(x, z, w, d, c) {
+    ctx.fillStyle = c;
+    ctx.fillRect(x - w / 2, z - d / 2, w, d);
+  }
+  function stadium() {
+    const loop = (r, color, w) => {
+      ctx.beginPath();
+      ctx.roundRect(-r, -15 - r, r * 2, 30 + r * 2, r);
+      if (w) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = w;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = color;
+        ctx.fill();
+      }
+    };
+    loop(19, '#eff2de');
+    loop(18.2, '#db8369');
+    for (let i = 0; i <= 6; i++) loop(13.2 + 0.78 * i, '#ffe3ce', 0.113);
+    loop(12.9, '#72b680');
+    for (let i = 0; i < 10; i++) block(0, -20 + i * 4.4, 22, 2.2, '#85c389');
+    const c = '#fafbea',
+      w = 0.19;
+    line(rect(0, 0, 22, 44), c, w, true);
+    line(
+      [
+        [-11, 0],
+        [11, 0],
+      ],
+      c,
+      w
+    );
+    ring(0, 0, 3.9, c, w);
+    for (const end of [-1, 1]) {
+      line(rect(0, 18.5 * end, 14, 7), c, w, true);
+      line(rect(0, 20.6 * end, 7, 2.8), c, w, true);
+      block(0, 22.6 * end, 4, 1, '#fff');
+      disk(0, 17 * end, 0.21, c);
+    }
+    line(
+      [
+        [-18, -14],
+        [-13, -14],
+      ],
+      '#fff',
+      0.23
+    );
+  }
+  function court(w, d, color, basket) {
+    block(0, 0, w, d, color);
+    line(rect(0, 0, w - 1.5, d - 1.5), '#fff', 0.15, true);
+    line(
+      [
+        [0, -d / 2 + 0.8],
+        [0, d / 2 - 0.8],
+      ],
+      '#fff',
+      0.14
+    );
+    ring(0, 0, d * 0.18, '#fff', 0.15);
+    for (const k of [-1, 1]) {
+      const x = (w / 2 - 2) * k;
+      line(rect(x, 0, 2.5, d * 0.45), '#fff', 0.14, true);
+      if (basket) ring(x - k, 0, 1.1, '#fff', 0.15);
+    }
+  }
+
+  const lawn = '#bcdda8',
+    outer = '#dce9cf';
+  block(0, 0, 512, 512, outer);
+  line(campus.bounds, '#d2e5bc', 13, true);
+  fill(campus.bounds, lawn);
+  for (let i = 0; i < 1800; i++) {
+    const x = (rng() - 0.5) * 475,
+      z = (rng() - 0.5) * 455;
+    disk(x, z, 1 + 10 * rng(), i % 2 ? '#f4f8d812' : '#93b7800a');
+  }
+  // Painted shadows and pale stone aprons are visible even without WebGL.
+  const grass = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  for (const p of campus.places) {
+    if (p.levels) {
+      const pad = p.id === 'c0' ? 8 : 3.6;
+      line(p.outline, '#f3efe2', pad, true);
+      fill(p.outline, '#ebebdf');
+    }
+  }
+  if (campus.key === 'ns') {
+    fill(
+      [
+        [-2, -19],
+        [36, -20],
+        [37, -12],
+        [33, -8],
+        [0, -7],
+      ],
+      '#e9e7d9'
+    );
+    for (const x of [12, 24]) block(x, -5, 4.5, 21, '#d7d8c9');
+    for (const x of [12, 24]) block(x, -5, 3.8, 19, '#a6ce88');
+    disk(18, 0, 4.4, '#f5f0db');
+    ring(18, 0, 3.5, '#d7caaa', 0.4);
+    disk(25, 54, 8, '#e7dfc8');
+    ring(25, 54, 6.6, '#f7f2e7', 1);
+  }
+  const cars = [];
+  for (const [x, z, w, d, a] of campus.parking) {
+    ctx.save();
+    ctx.translate(x, z);
+    ctx.rotate(a);
+    const turn = d > w;
+    if (turn) ctx.rotate(Math.PI / 2);
+    const u = Math.max(w, d),
+      v = Math.min(w, d);
+    block(0, 0, u + 0.9, v + 0.9, '#efede3');
+    block(0, 0, u, v, '#b7c1c3');
+    for (let y = -v / 2 + 1.28; y < v / 2 - 0.75; y += 4.5) {
+      for (let i = -u / 2 + 0.25; i < u / 2; i += 1.42) {
+        block(i, y, 0.085, 2.45, '#f9faf5');
+        if (i + 1.4 > u / 2 || rng() > 0.46) continue;
+        const b = a + (turn ? Math.PI / 2 : 0),
+          c = Math.cos(b),
+          s = Math.sin(b);
+        cars.push([x + (i + 0.7) * c - y * s, z + y * c + (i + 0.7) * s, b]);
+        block(i + 0.5, y + 0.16, 1.08, 2.2, '#98a4a6');
+      }
+    }
+    ctx.restore();
+  }
+  const roads = campus.roads;
+  for (const { points, width } of roads) {
+    if (width >= 3) line(points, '#b7c6ad', width + 2.25);
+  }
+  for (const { points, width } of roads) line(points, '#faf9f1', width + (width >= 3 ? 1.95 : 0.28));
+  for (const pair of links) line(pair, '#faf9f1', 1.55);
+  for (const { points, width, walkable } of roads)
+    if (width >= 2) line(points, !walkable ? '#bbc5ca' : width >= 3 ? '#b4bec2' : '#d8d9d3', width);
+  for (const { points, width, walkable } of roads) {
+    if (width < 3.8) continue;
+    ctx.setLineDash(walkable ? [1.8, 2.2] : []);
+    line(points, walkable ? '#f9f8f0' : '#f4dfaa', walkable ? 0.14 : 0.26);
+    ctx.setLineDash([]);
+  }
+  const crossings =
+    campus.key === 'ns'
+      ? [
+          [-2, 18, -0.21],
+          [-5, 2, -0.21],
+          [10, 73, -0.2],
+          [-13, 6.6, 1.55],
+          [18, 12.6, 1.54],
+          [63.6, -8, -0.01],
+          [-75.8, 52, -0.04],
+          [-77.5, 16, -0.04],
+          [61.8, -53, -0.05],
+        ]
+      : [
+          [-56, 25, 0],
+          [-56, -25, 0],
+          [-38, 31, 1.57],
+          [15, 10, 0],
+          [15, 35, 0],
+          [29, 31, 1.57],
+          [-56, -2, 0],
+        ];
+  for (const [x, z, a] of crossings) {
+    ctx.save();
+    ctx.translate(x, z);
+    ctx.rotate(a);
+    for (let i = -1.65; i < 1.8; i += 0.55) block(i, 0, 0.29, 1.85, '#fffdf6');
+    ctx.restore();
+  }
+  for (const p of campus.places) {
+    const [x, z] = p.pos;
+    ctx.save();
+    ctx.translate(x, z);
+    switch (p.style) {
+      case 'stadium':
+        stadium();
+        break;
+      case 'basket':
+        court(16, 8, '#639baf', true);
+        break;
+      case 'pitch':
+        court(19, 10, '#52a882');
+        break;
+      case 'golf':
+        ctx.rotate(-0.06);
+        block(0, 0, 35, 13, '#78b885');
+        for (let i = -14; i <= 14; i += 4) block(i, 0, 2, 13, '#86bd8e');
+        break;
+      case 'tennis':
+        ctx.rotate(0.25);
+        block(0, 0, 13, 25, '#6ba487');
+        for (const t of [-6.2, 6.2]) {
+          block(0, t, 10, 10.8, '#6a9faf');
+          line(rect(0, t, 10, 10.8), '#fff', 0.15, true);
+          line(rect(0, t, 8, 7), '#fff', 0.15, true);
+          block(0, t, 10, 0.22, 'white');
+          block(0, t, 0.13, 7, '#fff');
+        }
+        break;
+      case 'yard':
+        ctx.rotate(0.2);
+        block(0, 0, 22, 11, '#ddc6a2');
+        break;
+      case 'forum':
+        disk(0, 0, 5, '#d5c5a8');
+        ring(0, 0, 4, '#fff0de', 0.55);
+        break;
+      case 'fountain':
+        disk(0, 0, 4, '#5cc5dc');
+        break;
+      case 'bus':
+        block(0, 0, 11, 3, '#e5e6df');
+        break;
+    }
+    ctx.restore();
+    if (p.levels) {
+      for (const [w, col] of [
+        [5, '#54605c14'],
+        [3, '#46504c28'],
+        [1.4, '#303a3830'],
+      ])
+        line(p.outline, col, w, true);
+      fill(p.outline, '#bec8cc');
+    }
+  }
+  const margin = 29;
+  for (let i = 0; i < 4; i++) {
+    ctx.save();
+    ctx.rotate((i * Math.PI) / 2);
+    const fade = ctx.createLinearGradient(256 - margin, 0, 255, 0);
+    fade.addColorStop(0, outer + '00');
+    fade.addColorStop(1, outer);
+    block(256 - margin / 2, 0, margin, 512, fade);
+    ctx.restore();
+  }
+  const painted = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const clear = (x, z, r) => {
+    for (const [a, b] of [
+      [0, 0],
+      [r, 0],
+      [-r, 0],
+      [0, r],
+      [0, -r],
+    ]) {
+      const i = (Math.round((x + a + 256) * scale) + Math.round((z + b + 256) * scale) * canvas.width) * 4;
+      if (grass.data[i] !== painted.data[i] || grass.data[i + 1] !== painted.data[i + 1]) return false;
+    }
+    return true;
+  };
+  const trees = [],
+    taken = new Set();
+  function tree(x, z, r, avenue = false) {
+    if (!clear(x, z, r * 0.64)) return;
+    const key = Math.floor(x / 2.1) + ',' + Math.floor(z / 2.1);
+    if (taken.has(key)) return;
+    taken.add(key);
+    trees.push([x, z, r, avenue]);
+    disk(x, z, r * 1.15, '#54713e14');
+    if (flat) {
+      disk(x, z, r, avenue ? '#7dae65' : '#7eac76');
+      disk(x - 0.14 * r, z + 0.13 * r, r * 0.81, avenue ? '#a1c77b' : '#94be86');
+    }
+  }
+  for (const { width, points } of roads) {
+    if (width < 3) continue;
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1],
+        b = points[i],
+        len = distance(a, b);
+      const k = (width / 2 + 2.2) / len;
+      for (let d = 2.2; d < len; d += 4.2) {
+        const [x, z] = between(a, b, d / len);
+        for (const side of [-1, 1]) {
+          tree(x + (a[1] - b[1]) * k * side, z + (b[0] - a[0]) * k * side, 0.97 + 0.4 * rng(), true);
+        }
+      }
+    }
+  }
+  const forest =
+    campus.key === 'ns'
+      ? [
+          [-69, -95, 44, 37],
+          [-52, -56, 23, 30],
+          [-36, -39, 23, 24],
+          [-22, -7, 13, 10],
+          [1, -127, 93, 29],
+          [110, -97, 49, 40],
+          [143, -63, 46, 26],
+          [157, 33, 34, 60],
+          [-152, 12, 21, 51],
+          [-146, 102, 42, 21],
+          [-69, 110, 33, 15],
+          [34, 121, 24, 19],
+          [93, 94, 33, 21],
+        ]
+      : [
+          [50, -115, 90, 29],
+          [-53, -111, 48, 28],
+          [91, -36, 19, 90],
+          [98, 68, 26, 52],
+          [-68, 72, 9, 22],
+          [-112, 15, 20, 110],
+          [-43, 125, 92, 14],
+        ];
+  for (const [x, z, w, d] of forest) {
+    for (let i = 0; i < w * d * 0.18; i++) {
+      const a = rng() * 6.283,
+        t = Math.sqrt(rng());
+      tree(x + Math.cos(a) * w * t, z + Math.sin(a) * d * t, 1.2 + rng() * 2.25);
+    }
+  }
+  for (let i = 0; i < 1800; i++) tree((rng() - 0.5) * 390, (rng() - 0.5) * 295, 0.65 + rng() * 1.35);
+  return { canvas, cars, trees, size };
+}

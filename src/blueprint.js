@@ -1,0 +1,110 @@
+import { types, doorInfo, labelOf } from './indoor.js';
+import { icon } from './icons.js';
+
+export function escapeText(value) {
+  return String(value).replace(
+    /[&<>"']/g,
+    (k) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[k]
+  );
+}
+function door(r) {
+  const gap = doorInfo(r);
+  if (!gap) return '';
+  const { span, start } = gap,
+    { x, y, w, h } = r;
+  const [a, b] = gap.horizontal
+    ? [x + start, y + (r.door === 'top' ? 0 : h)]
+    : [x + (r.door === 'left' ? 0 : w), y + start];
+  const scale = r.door === 'top' || r.door === 'left' ? 1 : -1;
+  const transform = gap.horizontal ? 'scale(1 ' + scale + ')' : 'matrix(0 1 ' + scale + ' 0 0 0)';
+  return `<g transform="translate(${a} ${b}) ${transform}">
+    <path d="M0 0h${span}" stroke="#fff" stroke-width=".46"/>
+    <path d="M0 ${span}A${span} ${span} 0 0 0 ${span} 0" stroke="#728698" fill="none" stroke-width=".095"/>
+    <path d="M0 0v${span}" stroke="#475c6b" stroke-width=".2"/></g>`;
+}
+
+function label(r, k) {
+  const { x, y, w, h, kind } = r;
+  if (kind === 'wall') return '';
+  const [, symbol, tone] = types[kind],
+    cx = x + w / 2,
+    cy = y + h / 2;
+  if (kind === 'hall') {
+    const wide = w >= h;
+    const size = Math.min(14 / k, Math.max(w, h) / 8, Math.min(w, h) * 0.59);
+    if (size * k < 7) return '';
+    return `<text transform="translate(${cx} ${cy}) rotate(${wide ? 0 : 90})" fill="#6a7e8b" font-weight="600" font-size="${size}" letter-spacing=".13em">${escapeText(r.name.slice(0, 9))}</text>`;
+  }
+  const size = Math.min(
+    17 / k,
+    h * (k < 5 ? 0.48 : 0.26),
+    w / Math.max(2.4, (r.no || '').length * 0.72 + 0.7)
+  );
+  const fs = Math.min(size * 0.79, (w - 0.8) / Math.max(2, r.name.length));
+  const hasName = fs * k >= 8 && h * k >= 32;
+  const numY = hasName ? -0.55 * size : 0;
+  let body = '';
+  if (r.no) {
+    body = `<text y="${numY}" font-size="${size}" font-weight="750" fill="${tone}">${escapeText(r.no)}</text>`;
+  } else {
+    const sz = Math.min(size * 1.4, w * 0.62);
+    body = `<g transform="translate(${-sz / 2} ${hasName ? -sz + size * 0.08 : -sz / 2})" color="${tone}">${icon(symbol, sz)}</g>`;
+  }
+  if (hasName)
+    body += `<text y="${size * 0.78}" font-size="${fs}" fill="#304656" font-weight="600">${escapeText(r.name)}</text>`;
+  return `<g transform="translate(${cx} ${cy})">${body}</g>`;
+}
+
+export function blueprint(frame, plan, index, k, invalid, reference) {
+  const poly = frame.poly.map((p) => p.join(',')).join(' ');
+  const { rooms } = plan;
+  let fill = '',
+    doors = '',
+    labels = '',
+    handles = '';
+  const ref = !!reference;
+  rooms.forEach((r, i) => {
+    const { x, y, w, h, kind } = r;
+    const active = i === index,
+      wall = kind === 'wall';
+    const tone = active ? (invalid ? '#e95241' : '#008361') : '#526577';
+    fill += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${active ? (invalid ? '#ffdfdb' : '#c8f2e1') : types[kind][3]}" fill-opacity="${ref ? 0.56 : 1}" stroke="${kind === 'hall' ? '#9eafb9' : '#546774'}" stroke-width="${wall ? 0.05 : kind === 'hall' ? 0.1 : 0.255}"/>`;
+    if (kind === 'stairs') {
+      for (let j = 1; j < 11; j++) {
+        fill += `<path d="M${x + (w * j) / 11} ${y + 0.2}v${h - 0.4}" stroke="#b6c5d1" stroke-width=".09"/>`;
+      }
+    }
+    if (kind === 'classroom' || kind === 'lab') {
+      const front = y + (r.door === 'top' ? h - 0.35 : 0.35);
+      fill += `<path d="M${x + w * 0.25} ${front}h${w * 0.5}" stroke="${types[kind][2]}" stroke-opacity=".52" stroke-width=".2"/>`;
+      if (w > 8 && h > 4) {
+        for (const dx of [x + 0.68, x + w - 1.94])
+          for (let j = 0; j < 3; j++) {
+            fill += `<rect x="${dx}" y="${y + (h * (j + 1)) / 4 - 0.32}" width="1.25" height=".64" rx=".12" fill="${types[kind][2]}" fill-opacity=".14"/>`;
+          }
+      }
+    }
+    doors += door(r);
+    labels += `<g aria-label="${escapeText(labelOf(r))}">${label(r, k)}</g>`;
+    if (active) {
+      handles = `<rect x="${x}" y="${y}" width="${w}" height="${h}" stroke="${tone}" stroke-width="${2.5 / k}" fill="none"/>`;
+      for (const a of [x, x + w])
+        for (const b of [y, y + h]) {
+          handles += `<rect x="${a - 4 / k}" y="${b - 4 / k}" width="${8 / k}" height="${8 / k}" rx="${1 / k}" fill="#fff" stroke="${tone}" stroke-width="${1.8 / k}"/>`;
+        }
+    }
+  });
+  const dim = (
+    d,
+    transform
+  ) => `<g transform="${transform}" stroke="#899baa" stroke-width="${1 / k}"><path d="M0 0H${d}M0 ${-5 / k}v${10 / k}M${d} ${-5 / k}v${10 / k}"/>
+    <text x="${d / 2}" y="${-10 / k}" fill="#687e8d" stroke="none" font-size="${12 / k}">${d.toFixed(1)} m</text></g>`;
+  return `<g letter-spacing="0" text-rendering="geometricPrecision" font-family="Pretendard,sans-serif" text-anchor="middle" dominant-baseline="central">
+    ${dim(frame.w, 'translate(0 ' + -21 / k + ')')}${dim(frame.h, 'translate(' + -21 / k + ' ' + frame.h + ') rotate(-90)')}
+    <polygon points="${poly}" fill="#fff" stroke="#fff" stroke-width=".42" class="paper-shadow"/>
+    <polygon points="${poly}" fill="url(#ruler)"/>
+    ${ref ? `<image href="${reference.url}" x="${reference.x}" y="${reference.y}" width="${frame.w * reference.scale}" height="${frame.h * reference.scale}" opacity="${reference.opacity}" preserveAspectRatio="none"/>` : ''}
+    <polygon points="${poly}" fill="none" stroke="#35485a" stroke-linejoin="round" stroke-width=".44"/>
+    ${fill}${doors}${labels}${handles}
+  </g>`;
+}

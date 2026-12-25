@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="건양대학교 논산·대전 캠퍼스의 건물과 보행 경로를 3D로 살펴보고 층별 실내 지도를 직접 편집할 수 있는 비공식 캠퍼스맵입니다.">
+  <title>건양대학교 캠퍼스맵</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23008459' d='M16 32S3 20 3 13a13 13 0 0 1 26 0c0 7-13 19-13 19Z'/%3E%3Ccircle fill='white' cx='16' cy='13' r='6'/%3E%3C/svg%3E">
+  <link rel="preload" as="font" href="./vendor/font.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./studio.css">
+</head>
+<body>
+  <header>
+    <h1><img src="./logo.svg" alt="건양대학교"><span>캠퍼스맵</span></h1>
+    <nav id="campuses" aria-label="캠퍼스 선택">
+      <button data-campus="ns" aria-pressed="true"><i data-icon="map-pin"></i>논산 글로컬캠퍼스</button>
+      <button data-campus="dj" aria-pressed="false"><i data-icon="map-pin"></i>대전 메디컬캠퍼스</button>
+    </nav>
+    <div class="extras">
+      <button id="indoor-launch" title="실내 지도 편집기" aria-label="실내 지도 편집기"><i data-icon="plan"></i><span>실내 지도</span></button>
+      <button id="help"><i data-icon="circle-help"></i><span>이용 안내</span></button>
+      <button id="theme" title="다크 모드" aria-label="다크 모드"><i data-icon="moon"></i></button>
+    </div>
+  </header>
+  <main>
+    <div id="map">
+      <canvas id="scene" tabindex="0" aria-label="캠퍼스 지도. 화살표로 이동, 더하기와 빼기로 확대와 축소, Q와 E로 회전합니다."></canvas>
+      <svg id="route-line" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+      <div id="labels"></div>
+    </div>
+    <div id="loading" role="status"><span></span>캠퍼스 지도를 준비하고 있어요</div>
+
+    <aside id="sidebar" aria-label="장소 검색과 길찾기">
+      <button id="fold" aria-label="목록 접기" title="목록 접기"><i data-icon="chevron-left"></i></button>
+      <section class="panel">
+        <button class="grip" id="grip" aria-label="목록 펼치기"></button>
+        <button id="route-preview" hidden></button>
+        <div class="search">
+          <i data-icon="search"></i>
+          <input id="query" placeholder="건물, 학과, 시설 검색" type="text" autocomplete="off" aria-label="건물, 학과, 시설 검색">
+          <button id="clear" aria-label="검색어 지우기" hidden><i data-icon="x"></i></button><kbd>/</kbd>
+        </div>
+        <nav id="tabs" aria-label="지도 메뉴">
+          <button data-tab="list" aria-pressed="true"><i data-icon="list"></i>장소 목록</button>
+          <button data-tab="route"><i data-icon="route"></i>길찾기</button>
+          <button data-tab="saved"><i data-icon="bookmark"></i>저장</button>
+        </nav>
+        <div id="subhead">
+          <h2></h2>
+          <label class="filter"><i data-icon="list-filter"></i><span>전체 유형</span><i data-icon="chevron-down"></i>
+            <select id="category" aria-label="장소 유형"></select>
+          </label>
+        </div>
+        <div id="content"></div>
+      </section>
+    </aside>
+
+    <div class="map-actions">
+      <div class="mode control">
+        <button id="three" aria-pressed="true"><i data-icon="box"></i>3D</button>
+        <button id="two" aria-pressed="false"><i data-icon="map"></i>2D</button>
+      </div>
+      <button class="control square" id="layers" title="지도 설정" aria-label="지도 설정" aria-expanded="false"><i data-icon="layers"></i></button>
+    </div>
+    <section id="settings" class="control" hidden>
+      <h2>지도 설정</h2>
+      <label>장소 이름<input type="checkbox" id="names" checked></label>
+      <label>나무 표시<input type="checkbox" id="trees" checked></label>
+    </section>
+    <button id="compass" class="control" title="북쪽으로 정렬" aria-label="북쪽으로 정렬">
+      <b>N</b>
+      <svg width="24" height="30" viewBox="0 0 24 30"><path fill="#ef5752" d="M12 0 19 17 12 14 5 17Z"/><path fill="#7c8898" d="M12 30 19 17 12 14 5 17Z"/></svg>
+    </button>
+    <div class="tools">
+      <button class="control square" id="home" title="캠퍼스 전체 보기" aria-label="캠퍼스 전체 보기"><i data-icon="scan"></i></button>
+      <div class="control">
+        <button class="square" id="plus" title="확대" aria-label="확대"><i data-icon="plus"></i></button>
+        <button class="square" id="minus" title="축소" aria-label="축소"><i data-icon="minus"></i></button>
+      </div>
+    </div>
+    <div class="hints control" id="hints">
+      <span><i data-icon="move"></i>드래그 이동</span>
+      <span><i data-icon="rotate-3d"></i>우클릭 회전</span>
+      <span><i data-icon="mouse"></i>휠 확대·축소</span>
+      <button id="dismiss" aria-label="조작 안내 닫기"><i data-icon="x"></i></button>
+    </div>
+    <div id="scale"></div>
+    <footer><a href="https://www.konyang.ac.kr/cyber/" target="_blank" rel="noopener">건양대학교 캠퍼스투어</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></footer>
+    <div id="toast" role="status" hidden></div>
+  </main>
+
+  <dialog id="guide">
+    <div class="dialog-head"><h2>지도 이용 안내</h2><button aria-label="닫기" id="close-guide"><i data-icon="x"></i></button></div>
+    <p id="address"></p>
+    <h3>지도 탐색</h3>
+    <p>드래그로 이동하고 마우스 휠로 확대하거나 축소하세요. 오른쪽 버튼을 누르고 드래그하면 각도와 방향이 바뀝니다. 모바일에서는 두 손가락으로 확대하거나 돌릴 수 있어요.</p>
+    <p>지도에 초점을 두고 방향키로 이동하거나 Q와 E로 회전할 수 있어요. 검색 단축키는 / 입니다.</p>
+    <h3>실내 지도</h3>
+    <p>실내 지도를 눌러 자연학관 3층 예시를 보거나 건물과 층을 선택해 직접 그릴 수 있습니다. 공간 도구를 고른 뒤 드래그하고, 선택 도구로 모서리를 끌어 크기를 조절하세요. 저장하면 이 브라우저에서 볼 수 있습니다.</p>
+    <p>실내 구조와 호수는 예시 또는 사용자가 직접 입력한 정보입니다. 길찾기는 건물 입구까지만 지원합니다.</p>
+    <h3>장소와 길찾기</h3>
+    <p>건물이나 이름표를 누르면 외관 사진과 주요 시설이 표시됩니다. 책갈피를 누르면 이 브라우저에 장소가 저장됩니다.</p>
+    <p>이 지도는 비공식 안내용입니다. 건물 모양과 높이, 조경, 출입구를 단순화했습니다. 경로와 시간은 캠퍼스 내 예상 도보 기준이며 공사 및 통행 제한은 반영하지 않습니다.</p>
+    <h3>자료 출처</h3>
+    <p>건물 사진·시설 정보는 <a href="https://www.konyang.ac.kr/cyber/" target="_blank" rel="noopener">건양대학교 캠퍼스투어</a>, 로고는 <a href="https://www.konyang.ac.kr/kor.do" target="_blank" rel="noopener">건양대학교</a>, 지도 자료는 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors (ODbL)</a>를 참고했습니다.</p>
+  </dialog>
+  <script>if(location.protocol==='file:') location.replace('./dist/Konyang-Campus-Map.html');</script>
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>

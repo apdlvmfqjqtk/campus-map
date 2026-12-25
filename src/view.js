@@ -1,0 +1,637 @@
+import * as T from '../vendor/three.module.min.js';
+import { categories, METRES } from './campus.js';
+import { distance, inside } from './paths.js';
+import { build } from './model.js';
+import { getPlan, frameOf, types } from './indoor.js';
+import { makeInterior, disposeInterior, roomTags } from './indoor-model.js';
+import { icon } from './icons.js';
+
+const $ = (s) => document.querySelector(s);
+const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
+const mobile = matchMedia('(max-width:760px)');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+const topDown = Math.PI / 2;
+const elevation = 0.79;
+
+export function createView(select, notify, openPlan) {
+  const canvas = $('#scene'),
+    map = $('#map'),
+    labels = $('#labels'),
+    svg = $('#route-line');
+  const gl = canvas.getContext('webgl2', { antialias: true, alpha: false });
+  const renderer = gl ? new T.WebGLRenderer({ canvas, context: gl, antialias: true }) : null;
+  const ctx = renderer ? null : canvas.getContext('2d');
+  const camera = new T.OrthographicCamera(-200, 200, 200, -200, 1, 1300);
+  const scene = new T.Scene();
+  scene.background = new T.Color('#e0ebd8');
+  const sun = new T.DirectionalLight(0xfffaf0, 2.12);
+  sun.position.set(-155, 290, 149);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -210, right: 210, top: 210, bottom: -210, near: 5, far: 700 });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.normalBias = 0.14;
+  sun.shadow.bias = -0.00032;
+  sun.shadow.radius = 2;
+  scene.add(new T.HemisphereLight(0xf4f9ff, 0xd7e4fa, 1.9), sun);
+  if (renderer) {
+    renderer.localClippingEnabled = true;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = T.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+  } else {
+    $('#three').disabled = true;
+    $('#trees').disabled = true;
+    $('#hints').hidden = true;
+    notify('이 환경에서는 평면 지도로 표시됩니다.');
+  }
+  let campus,
+    model,
+    chosen,
+    hovered,
+    filter = null,
+    route = null,
+    flat = !renderer;
+  let width, height, cx, cy, areaW, areaH, homeScale;
+  let state = { x: 0, z: 0, angle: 0, tilt: elevation, scale: 1 },
+    frame = 0,
+    tween = null;
+  let currentHome = true,
+    floor = null;
+  const ray = new T.Raycaster(),
+    pointer = new T.Vector2();
+  const markers = new Map(),
+    endpoints = [];
+  const cache = new Map();
+  function layout() {
+    width = map.clientWidth;
+    height = map.clientHeight;
+    const left =
+      mobile.matches || document.body.classList.contains('folded')
+        ? 0
+        : $('#sidebar').offsetWidth + $('#sidebar').offsetLeft + 14;
+    areaW = width - left;
+    const expanded = mobile.matches && document.body.classList.contains('expanded');
+    const bottom = mobile.matches ? (expanded ? Math.min(innerHeight * 0.56, height - 75) : 142) : 0;
+    areaH = height - bottom;
+    cx = left + areaW * 0.5 - (mobile.matches ? 0 : 10);
+    cy = areaH * 0.496 + (mobile.matches ? 10 : 0);
+    if (!campus) return;
+    const ratio = mobile.matches ? 1.22 : 1;
+    homeScale = Math.min((areaW / campus.span) * ratio, (height - (mobile.matches ? 142 : 0)) / campus.depth);
+    if (flat) homeScale = Math.min(homeScale, (height - (mobile.matches ? 142 : 0)) / (campus.depth * 1.24));
+    if (renderer) {
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      renderer.setSize(width, height, false);
+    } else {
+      canvas.width = width * devicePixelRatio;
+      canvas.height = height * devicePixelRatio;
+    }
+    if (currentHome) state.scale = homeScale;
+    schedule();
+  }
+  const project = ([x, z], h = 0) => {
+    const c = Math.cos(state.angle),
+      s = Math.sin(state.angle),
+      k = state.scale;
+    return [
+      cx + k * ((x - state.x) * c - (z - state.z) * s),
+      cy + k * (((x - state.x) * s + (z - state.z) * c) * Math.sin(state.tilt) - h * Math.cos(state.tilt)),
+    ];
+  };
+  const offset = (x, y) => {
+    const a = x / state.scale,
+      b = y / state.scale / Math.sin(state.tilt);
+    const c = Math.cos(state.angle),
+      s = Math.sin(state.angle);
+    return [a * c + b * s, -a * s + b * c];
+  };
+  function move(dx, dz) {
+    state.x = clamp(state.x + dx, -155, 155);
+    state.z = clamp(state.z + dz, -129, 129);
+  }
+  function schedule() {
+    if (!frame) frame = requestAnimationFrame(draw);
+  }
+  function animate(next, ms = 470) {
+    const start = { ...state },
+      end = { ...state, ...next };
+    const diff = end.angle - start.angle;
+    end.angle = start.angle + Math.atan2(Math.sin(diff), Math.cos(diff));
+    if (ms && !reduce.matches) tween = { start, end, ms, time: performance.now() };
+    else {
+      tween = null;
+      state = end;
+    }
+    schedule();
+  }
+  function draw(now) {
+    frame = 0;
+    if (!model) return;
+    if (tween) {
+      const f = clamp((now - tween.time) / tween.ms, 0, 1),
+        t = f * f * (3 - 2 * f);
+      for (const key of Object.keys(state))
+        state[key] = tween.start[key] + (tween.end[key] - tween.start[key]) * t;
+      if (f >= 1) tween = null;
+      else schedule();
+    }
+    const { x, z, angle: a, tilt, scale: k } = state;
+    if (renderer) {
+      camera.left = -cx / k;
+      camera.right = (width - cx) / k;
+      camera.top = cy / k;
+      camera.bottom = (cy - height) / k;
+      camera.updateProjectionMatrix();
+      camera.position.set(
+        x + 600 * Math.sin(a) * Math.cos(tilt),
+        600 * Math.sin(tilt),
+        z + 600 * Math.cos(a) * Math.cos(tilt)
+      );
+      camera.up.set(-Math.sin(a) * Math.sin(tilt), Math.cos(tilt), -Math.cos(a) * Math.sin(tilt));
+      camera.lookAt(x, 0, z);
+      renderer.render(scene, camera);
+    } else {
+      ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+      ctx.fillStyle = '#dce9cf';
+      ctx.fillRect(0, 0, width, height);
+      ctx.translate(cx, cy);
+      ctx.rotate(a);
+      ctx.scale(k, k);
+      ctx.translate(-x, -z);
+      ctx.drawImage(model.group.children[0].material.map.image, -256, -256, 512, 512);
+      for (const p of campus.places.filter((p) => p.levels)) {
+        ctx.beginPath();
+        p.outline.forEach((q) => ctx.lineTo(...q));
+        ctx.closePath();
+        ctx.fillStyle = p === chosen ? '#00a97a' : '#ebc6ab';
+        ctx.fill();
+        ctx.lineWidth = 0.42;
+        ctx.strokeStyle = '#948373';
+        ctx.stroke();
+      }
+    }
+    if (!renderer && floor?.plan) {
+      const frame = frameOf(floor.place);
+      ctx.save();
+      ctx.translate(...frame.origin);
+      ctx.rotate(frame.angle);
+      ctx.scale(1 / METRES, 1 / METRES);
+      for (const r of floor.plan.rooms) {
+        ctx.fillStyle = types[r.kind][3];
+        ctx.strokeStyle = '#435c6c';
+        ctx.lineWidth = 0.2;
+        ctx.fillRect(r.x, r.y, r.w, r.h);
+        ctx.strokeRect(r.x, r.y, r.w, r.h);
+      }
+      ctx.restore();
+    }
+    floor?.tags?.update((x, z) => {
+      const { origin, angle } = floor.frame,
+        c = Math.cos(angle),
+        s = Math.sin(angle);
+      return project(
+        [origin[0] + (x * c - z * s) / METRES, origin[1] + (x * s + z * c) / METRES],
+        floor.height + 0.3
+      );
+    });
+    updateLabels();
+    $('#compass').style.transform = 'rotate(' + a + 'rad)';
+    const units = [5, 10, 20, 30, 50, 100, 150, 200, 300].find((n) => (n * k) / METRES >= 48) || 300;
+    $('#scale').style.width = (units * k) / METRES + 'px';
+    $('#scale').innerHTML = '<span>' + units + ' m</span>';
+  }
+  function updateLabels() {
+    const occupied = [],
+      small = mobile.matches;
+    const priority = [chosen, hovered, ...campus.places];
+    const seen = new Set();
+    const all = $('#names').checked;
+    if (route) {
+      const d = route.points.map((p) => project(p).map(Math.round).join(',')).join(' L');
+      for (const line of svg.children) line.setAttribute('d', 'M' + d);
+      for (const [i, p] of [route.from, route.to].entries()) {
+        const [x, y] = project(p.door),
+          el = endpoints[i];
+        const overlap =
+          i &&
+          Math.abs(x - project(route.from.door)[0]) < 155 &&
+          Math.abs(y - project(route.from.door)[1]) < 42;
+        el.classList.toggle('below', !!overlap);
+        el.style.left = x + 'px';
+        el.style.top = y + (overlap ? 8 : -7) + 'px';
+        occupied.push([x - 78, y - 44, x + 78, y + 7]);
+      }
+    }
+    for (const p of priority) {
+      if (!p || seen.has(p)) continue;
+      seen.add(p);
+      const m = markers.get(p.id),
+        focus = chosen === p || hovered === p;
+      const [u, v] = project(p.pos, floor?.place === p ? floor.height : p.height);
+      let x = Math.round(u),
+        y = Math.round(v) - (flat ? 0 : 6);
+      if (floor?.place === p && floor.plan?.rooms.length)
+        y = Math.max(48, Math.min(...p.outline.map((v) => project(v, floor.height + 1)[1])) - 7);
+      const w = m.w / 2 + 4,
+        h = m.h + 8;
+      const rect = [x - w, y - h, x + w, y + 7];
+      let visible = focus || (all && (!filter || filter.has(p.id)) && !route);
+      if (visible && (x < w || x > width - w || y < h || y > height - 5)) visible = false;
+      if (visible && !focus) {
+        if (
+          (y < 76 && x > width - 215) ||
+          (x > width - 115 && y < 164) ||
+          (x > width - 112 && y > height - 185 && !small)
+        )
+          visible = false;
+        if (!small && cx > width / 2 && x - w < width - areaW + 4) visible = false;
+        if (small && y > areaH) visible = false;
+        if (
+          !filter &&
+          state.scale / homeScale < 1.2 &&
+          ![
+            'c0',
+            'c1',
+            'c2',
+            'c3',
+            'c4',
+            'c5',
+            'c6',
+            'c7',
+            'c8',
+            'c9',
+            'c28',
+            'c11',
+            'c12',
+            'c13',
+            'c21',
+            'c25',
+            'c15',
+            'c23',
+            'c14',
+            'm4',
+            'm0',
+            'm10',
+            'm1',
+            'm3',
+            'm2',
+            'm13',
+            'm16',
+            'm8',
+            'm11',
+            'm9',
+            'm7',
+            'm14',
+          ].includes(p.id)
+        )
+          visible = false;
+        if (occupied.some((r) => rect[2] > r[0] && rect[0] < r[2] && rect[1] < r[3] && rect[3] > r[1]))
+          visible = false;
+      }
+      m.el.hidden = !visible;
+      if (visible) {
+        m.el.style.left = x + 'px';
+        m.el.style.top = y + 'px';
+        m.el.classList.toggle('selected', focus);
+        occupied.push(rect);
+      }
+    }
+  }
+  function measure() {
+    for (const { el } of markers.values()) el.hidden = false;
+    for (const m of markers.values()) {
+      m.w = m.el.offsetWidth;
+      m.h = m.el.offsetHeight;
+    }
+    schedule();
+  }
+  function tint() {
+    for (const p of campus.places)
+      for (const o of p.objects) {
+        o.material.emissive?.setHex(p === chosen ? 0x076347 : p === hovered ? 0x123524 : 0x000000);
+      }
+    schedule();
+  }
+  function hover(p) {
+    if (hovered === p) return;
+    hovered = p;
+    canvas.style.cursor = p ? 'pointer' : '';
+    tint();
+  }
+  function load(plan, paths) {
+    showFloor(null);
+    if (model) scene.remove(model.group);
+    campus = plan;
+    chosen = hovered = route = filter = null;
+    markers.clear();
+    endpoints.length = 0;
+    labels.replaceChildren();
+    svg.replaceChildren();
+    if (!cache.has(plan.key)) cache.set(plan.key, build(plan, paths.links, !!renderer));
+    model = cache.get(plan.key);
+    scene.add(model.group);
+    setTrees();
+    for (const p of campus.places) {
+      const [, symbol, tone] = categories[p.type];
+      const el = document.createElement('button');
+      el.innerHTML = '<b style="--tone:' + tone + '">' + icon(symbol, 12) + '</b>' + p.name;
+      el.setAttribute('aria-label', p.name + ' 지도에서 선택');
+      el.onclick = () => (floor?.place === p && floor.plan?.rooms.length ? openPlan() : select(p));
+      labels.append(el);
+      markers.set(p.id, { el });
+    }
+    measure();
+    tint();
+    layout();
+    home(0);
+    document.fonts.ready.then(measure);
+  }
+  function home(duration = 460) {
+    currentHome = true;
+    animate(
+      {
+        x: campus.focus[0],
+        z: campus.focus[1],
+        angle: flat ? 0 : campus.angle,
+        tilt: flat ? topDown : elevation,
+        scale: homeScale,
+      },
+      duration
+    );
+  }
+  function zoom(factor, x = cx, y = cy) {
+    currentHome = false;
+    tween = null;
+    const [u, v] = offset(x - cx, y - cy);
+    state.scale = clamp(state.scale * factor, homeScale * 0.66, Math.max(46, homeScale * 6));
+    const [a, b] = offset(x - cx, y - cy);
+    move(u - a, v - b);
+    schedule();
+  }
+  function showFloor(label) {
+    if (floor) {
+      const { place, plate, badge } = floor;
+      for (const object of place.objects) object.material.clippingPlanes = null;
+      if (floor.interior) disposeInterior(floor.interior);
+      floor.tags?.remove();
+      scene.remove(plate);
+      model.targets.splice(model.targets.indexOf(plate), 1);
+      plate.geometry.dispose();
+      plate.material.dispose();
+      badge.remove();
+      floor = null;
+    }
+    if (label && chosen) {
+      const numbers = label.match(/\d+/g);
+      const end = label.startsWith('B')
+        ? 0
+        : label === 'L'
+          ? 0.55
+          : label.endsWith('↑')
+            ? chosen.levels
+            : Number(numbers.at(-1));
+      const height = Math.max(
+        0.32,
+        (Math.min(chosen.levels, end) / chosen.levels) * chosen.wallHeight - 0.06
+      );
+      const clip = new T.Plane(new T.Vector3(0, -1, 0), height);
+      for (const object of chosen.objects) object.material.clippingPlanes = [clip];
+      const plan = getPlan(chosen, label);
+      const interior = plan?.rooms.length && renderer ? makeInterior(chosen, plan, -1, true) : null;
+      if (interior) {
+        interior.position.y = height + 0.025;
+        scene.add(interior);
+      }
+      const shape = new T.Shape(chosen.outline.map(([x, z]) => new T.Vector2(x, -z)));
+      const plate = new T.Mesh(
+        new T.ShapeGeometry(shape),
+        new T.MeshBasicMaterial({ color: interior ? 0xf2f6fa : 0x42bc99, side: T.DoubleSide })
+      );
+      plate.rotation.x = -Math.PI / 2;
+      plate.position.y = height + 0.01;
+      scene.add(plate);
+      plate.userData.place = chosen;
+      model.targets.push(plate);
+      const badge = document.createElement('span');
+      badge.textContent = label + (plan?.rooms.length ? (plan.example ? ' · 예시' : ' · 내 도면') : '');
+      markers.get(chosen.id).el.append(badge);
+      floor = { place: chosen, height, plate, badge, plan, interior };
+      if (plan?.rooms.length) {
+        currentHome = false;
+        floor.frame = frameOf(chosen);
+        floor.tags = roomTags(map, plan, openPlan);
+        const { w, h, angle, origin } = floor.frame;
+        const tilt = flat ? topDown : 1.08;
+        const midX = origin[0] + (w * Math.cos(angle) - h * Math.sin(angle)) / (2 * METRES);
+        const midZ = origin[1] + (w * Math.sin(angle) + h * Math.cos(angle)) / (2 * METRES);
+        const shift = height / Math.tan(tilt);
+        animate({
+          x: midX + Math.sin(angle) * shift,
+          z: midZ - Math.cos(angle) * shift,
+          tilt,
+          angle: -angle,
+          scale: Math.min(38, (areaW * METRES) / (w + 10), (Math.max(100, areaH - 110) * METRES) / (h + 6)),
+        });
+      }
+    }
+    if (markers.size && (label || chosen)) measure();
+    schedule();
+  }
+  function focus(p) {
+    showFloor(null);
+    chosen = p;
+    hovered = null;
+    tint();
+    if (!p) return;
+    layout();
+    currentHome = false;
+    const k = Math.min(13, Math.max(homeScale * 1.6, Math.min(areaW / 79, areaH / 54)));
+    const shift = flat ? 0 : (p.height * 0.4 + 1) / Math.tan(elevation);
+    animate({
+      x: p.pos[0] - Math.sin(state.angle) * shift,
+      z: p.pos[1] - Math.cos(state.angle) * shift,
+      scale: k,
+      tilt: flat ? topDown : elevation,
+    });
+  }
+  function fitRoute() {
+    layout();
+    currentHome = false;
+    const angle = flat ? 0 : campus.angle * 0.42,
+      tilt = flat ? topDown : 1.22;
+    const bounds = route.points.map(([x, z]) => [
+      x * Math.cos(angle) - z * Math.sin(angle),
+      x * Math.sin(angle) + z * Math.cos(angle),
+    ]);
+    const [u, v] = [0, 1].map((i) => bounds.map((p) => p[i]));
+    const mx = (Math.min(...u) + Math.max(...u)) / 2,
+      mz = (Math.min(...v) + Math.max(...v)) / 2;
+    const k = Math.min(
+      11,
+      Math.max(1, areaW - 166) / (Math.max(...u) - Math.min(...u) + 10),
+      Math.max(1, areaH - 141) / ((Math.max(...v) - Math.min(...v)) * Math.sin(tilt) + 12)
+    );
+    animate({
+      angle,
+      tilt,
+      x: mx * Math.cos(angle) + mz * Math.sin(angle),
+      z: -mx * Math.sin(angle) + mz * Math.cos(angle),
+      scale: Math.max(0.55, k),
+    });
+  }
+  function showRoute(path) {
+    route = path;
+    svg.replaceChildren();
+    endpoints.forEach((e) => e.remove());
+    endpoints.length = 0;
+    if (route) {
+      chosen = hovered = null;
+      tint();
+      for (const [i, p] of [route.from, route.to].entries()) {
+        svg.append(document.createElementNS('http://www.w3.org/2000/svg', 'path'));
+        const el = document.createElement('span');
+        el.className = 'endpoint' + (i ? ' end' : '');
+        el.textContent = (i ? '도착 · ' : '출발 · ') + p.name;
+        labels.append(el);
+        endpoints.push(el);
+      }
+      fitRoute();
+    }
+    schedule();
+  }
+  function setTrees() {
+    model.grove.visible = $('#trees').checked;
+    if (renderer) renderer.shadowMap.needsUpdate = true;
+    schedule();
+  }
+  function mode(isFlat) {
+    if (!renderer && !isFlat) return;
+    flat = isFlat;
+    $('#three').setAttribute('aria-pressed', !flat);
+    $('#two').setAttribute('aria-pressed', flat);
+    layout();
+    if (currentHome) home();
+    else animate({ tilt: flat ? topDown : elevation, angle: flat ? 0 : campus.angle });
+  }
+  function hit(x, y) {
+    if (!model) return;
+    if (!renderer) {
+      const [dx, dz] = offset(x - cx, y - cy);
+      return campus.places.find((p) => inside([state.x + dx, state.z + dz], p.outline));
+    }
+    pointer.set((x / width) * 2 - 1, 1 - (y / height) * 2);
+    ray.setFromCamera(pointer, camera);
+    return ray
+      .intersectObjects(model.targets, false)
+      .find(
+        (hit) => !floor || hit.object.userData.place !== floor.place || hit.point.y <= floor.height + 0.03
+      )?.object.userData.place;
+  }
+  const fingers = new Map();
+  let down = null,
+    dragged = false;
+  const local = (e) => {
+    const box = canvas.getBoundingClientRect();
+    return [e.clientX - box.left, e.clientY - box.top];
+  };
+  function gesture() {
+    const [a, b] = fingers.values();
+    return {
+      len: distance(a, b),
+      angle: Math.atan2(b[1] - a[1], b[0] - a[0]),
+      x: (a[0] + b[0]) / 2,
+      y: (a[1] + b[1]) / 2,
+    };
+  }
+  canvas.oncontextmenu = (e) => e.preventDefault();
+  map.onwheel = (e) => {
+    e.preventDefault();
+    zoom(Math.exp(-clamp(e.deltaY, -180, 180) * 0.00165), ...local(e));
+  };
+  canvas.onpointerdown = (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    down = local(e);
+    dragged = fingers.size > 0;
+    fingers.set(e.pointerId, down);
+    tween = null;
+    hover(null);
+  };
+  canvas.onpointermove = (e) => {
+    const [x, y] = local(e),
+      last = fingers.get(e.pointerId);
+    if (!last) {
+      if (e.pointerType === 'mouse') hover(hit(x, y));
+      return;
+    }
+    if (distance(down, [x, y]) > 4) dragged = true;
+    if (!dragged) return;
+    const g = fingers.size === 2 ? gesture() : null;
+    fingers.set(e.pointerId, [x, y]);
+    currentHome = false;
+    const dx = x - last[0],
+      dy = y - last[1];
+    if (g) {
+      const h = gesture();
+      state.angle += h.angle - g.angle;
+      zoom(h.len / (g.len || 1), h.x, h.y);
+      move(...offset(g.x - h.x, g.y - h.y));
+    } else if (e.buttons & 2 || e.shiftKey) {
+      state.angle += dx * 0.007;
+      if (!flat) state.tilt = clamp(state.tilt + dy * 0.006, 0.32, 1.48);
+    } else move(...offset(-dx, -dy));
+    schedule();
+  };
+  canvas.onpointerup = (e) => {
+    if (!fingers.delete(e.pointerId)) return;
+    if (e.button === 0 && !dragged && !fingers.size) {
+      const p = hit(...local(e));
+      if (p && floor?.place === p && floor.plan?.rooms.length) openPlan();
+      else if (p || !route) select(p || null);
+    }
+  };
+  canvas.onpointercancel = canvas.onlostpointercapture = (e) => fingers.delete(e.pointerId);
+  canvas.onpointerleave = () => hover(null);
+  canvas.onkeydown = (e) => {
+    const pan = { ArrowLeft: [-40, 0], ArrowRight: [40, 0], ArrowDown: [0, 40], ArrowUp: [0, -40] };
+    if (e.key in pan) move(...offset(...pan[e.key]));
+    else if (['+', '=', '-'].includes(e.key)) zoom(e.key === '-' ? 0.8 : 1.25);
+    else if (['q', 'e'].includes(e.key)) state.angle += e.key === 'q' ? -0.12 : 0.12;
+    else return;
+    e.preventDefault();
+    currentHome = false;
+    tween = null;
+    schedule();
+  };
+  $('#home').onclick = () => home();
+  $('#plus').onclick = () => zoom(1.28);
+  $('#minus').onclick = () => zoom(1 / 1.28);
+  $('#compass').onclick = () => {
+    currentHome = false;
+    animate({ angle: 0 });
+  };
+  $('#names').onchange = schedule;
+  $('#trees').onchange = setTrees;
+  $('#two').onclick = () => mode(true);
+  $('#three').onclick = () => mode(false);
+  $('#two').setAttribute('aria-pressed', flat);
+  $('#three').setAttribute('aria-pressed', !flat);
+  addEventListener('resize', () => {
+    if (model) {
+      layout();
+      measure();
+    }
+  });
+  return {
+    load,
+    layout,
+    home,
+    focus,
+    showRoute,
+    showFloor,
+    filter(ids) {
+      filter = ids;
+      schedule();
+    },
+  };
+}
