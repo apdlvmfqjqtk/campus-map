@@ -451,6 +451,8 @@ function events() {
     if (e.key === 'Enter' && !e.isComposing) {
       const first = $('.row-main');
       if (first) {
+        // Prevent the same Enter key from activating the newly focused dialog button.
+        e.preventDefault();
         query.blur();
         first.click();
       }
