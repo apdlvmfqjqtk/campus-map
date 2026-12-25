@@ -309,7 +309,7 @@ export function createView(select, notify, openPlan) {
   function tint() {
     for (const p of campus.places)
       for (const o of p.objects) {
-        o.material.emissive?.setHex(p === chosen ? 0x076347 : p === hovered ? 0x123524 : 0x000000);
+        o.material.emissive?.setHex(p === chosen ? 0x063c2c : p === hovered ? 0x102c20 : 0x000000);
       }
     schedule();
   }

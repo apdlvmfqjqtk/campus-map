@@ -173,13 +173,24 @@ export function validatePlan(data, p, level) {
 }
 
 const prefix = 'kyu-plan-v1/';
+// The original Banya outline included the entire Seonhaenghwa wing. Its
+// old origin and local axes don't align with either separate building.
+const storageKey = (p, level) => (p.id === 'c11' ? 'kyu-plan-v2/' : prefix) + keyOf(p, level);
+export function oldBanyaPlan(p, level) {
+  if (p.id !== 'c11') return null;
+  try {
+    return localStorage.getItem(prefix + keyOf(p, level));
+  } catch {
+    return null;
+  }
+}
 const plans = new Map();
 export function getPlan(p, level) {
   const key = keyOf(p, level);
   if (!plans.has(key)) {
     let data;
     try {
-      const raw = typeof window === 'undefined' ? null : localStorage.getItem(prefix + key);
+      const raw = typeof window === 'undefined' ? null : localStorage.getItem(storageKey(p, level));
       if (raw) data = validatePlan(JSON.parse(raw), p, level);
     } catch {
       /* The editor can still export JSON if storage is unavailable. */
@@ -190,7 +201,7 @@ export function getPlan(p, level) {
 }
 export function storedPlan(p, level) {
   try {
-    return !!localStorage.getItem(prefix + keyOf(p, level));
+    return !!localStorage.getItem(storageKey(p, level));
   } catch {
     return false;
   }
@@ -198,7 +209,7 @@ export function storedPlan(p, level) {
 export function savePlan(data, p, level) {
   const checked = validatePlan(data, p, level);
   try {
-    localStorage.setItem(prefix + checked.key, JSON.stringify(checked));
+    localStorage.setItem(storageKey(p, level), JSON.stringify(checked));
   } catch {
     throw Error('브라우저에 저장할 수 없습니다. 메뉴에서 JSON으로 내보내세요.');
   }

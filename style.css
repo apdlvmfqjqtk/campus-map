@@ -826,10 +826,24 @@ dialog a {
   text-decoration: underline;
 }
 .back {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+  width: 100%;
   padding: 17px 20px 12px;
   color: var(--sub);
   font-size: 14px;
   gap: 6px;
+}
+.back span {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 650;
+  color: var(--ink);
 }
 .detail,
 .planner {
@@ -901,6 +915,14 @@ dialog a {
 }
 .floor span {
   color: var(--sub);
+  scroll-margin-block: 18px;
+}
+.floor mark {
+  color: inherit;
+  font-weight: 750;
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .planner {
   padding-top: 20px;

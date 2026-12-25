@@ -1,4 +1,4 @@
-import { nonsan, daejeon, categories } from './campus.js';
+import { nonsan, daejeon, categories, findFacility } from './campus.js';
 import { network } from './paths.js';
 import { createView } from './view.js';
 import { icon } from './icons.js';
@@ -95,13 +95,19 @@ function list() {
   const filtered = places().filter((p) => {
     if (tab === 'saved' && !saved.has(p.id)) return false;
     if (category.value && category.value !== p.type) return false;
-    const found = searchIndoor(p, q);
+    const room = searchIndoor(p, q);
+    const found = room && !room.plan.example ? room : findFacility(p, q) || room;
     if (found) matches.set(p.id, found);
     return (
       !!found ||
-      [p.name, p.summary, p.keywords, categories[p.type][0], ...p.departments, ...p.floors.flat()].some(
-        (field) => normalize(field).includes(q)
-      )
+      [
+        p.name,
+        p.summary,
+        p.keywords,
+        categories[p.type][0],
+        ...p.departments,
+        ...p.floors.map(([f]) => f),
+      ].some((field) => normalize(field).includes(q))
     );
   });
   const heading = q
@@ -118,15 +124,16 @@ function list() {
   content.innerHTML =
     filtered
       .map((p) => {
-        const found = q && p.floors.find((f) => normalize(f[1]).includes(q));
         const dept = q && p.departments.find((d) => normalize(d).includes(q));
         const match = matches.get(p.id);
-        const room = match?.plan.rooms[match.index];
-        const desc = match
+        const room = match?.plan?.rooms[match.index];
+        const desc = room
           ? escapeText(
               (match.plan.example ? '예시 · ' : '') + match.level + ' · ' + room.no + ' ' + room.name
             )
-          : dept || (found && !normalize(p.name).includes(q) ? found[0] + ' · ' + found[1] : p.summary);
+          : match
+            ? match.level + ' · ' + match.item
+            : dept || p.summary;
         return (
           '<div class="row"><button class="row-main" data-place="' +
           p.id +
@@ -196,7 +203,7 @@ function handleFloor(f) {
 function detail(p) {
   const [type, symbol, tone] = categories[p.type];
   content.innerHTML = `
-    <button class="back" id="back">${icon('arrow-left', 17)}목록으로</button>
+    <button class="back" id="back">${icon('arrow-left', 17)}목록으로<span>${p.name}</span></button>
     <div class="detail">
       <img class="hero" src="${photo(p)}" alt="${p.name} 전경">
       <div class="detail-head"><h2>${p.name}</h2>${saveButton(p)}</div>
@@ -425,7 +432,18 @@ function events() {
       const p = byId(btn.dataset.place),
         match = matches.get(p.id);
       select(p);
-      if (match) studio.open(p, match.level, match.index);
+      if (match?.plan) studio.open(p, match.level, match.index);
+      else if (match && levels(p).includes(match.level)) {
+        handleFloor(match.level);
+        const row = content.querySelector('.floor[aria-pressed="true"] span');
+        const text = row.textContent;
+        const start = text.indexOf(match.item);
+        if (start < 0) return;
+        const mark = document.createElement('mark');
+        mark.textContent = match.item;
+        row.replaceChildren(text.slice(0, start), mark, text.slice(start + match.item.length));
+        row.scrollIntoView({ block: mobile.matches ? 'center' : 'nearest' });
+      }
     }
   };
   const search = () => {

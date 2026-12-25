@@ -49,12 +49,25 @@
 - 지도 자료 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). 학교 [로고](https://www.konyang.ac.kr/images/common/logo.svg) 및 캠퍼스 사진 출처는 건양대학교입니다. 외부 배포 전 사진과 로고의 사용 조건을 확인하세요.
 - Three.js r173, Lucide, Pretendard의 라이선스는 `vendor`에 있습니다.
 
+### 글로컬캠퍼스 시설 찾기
+
+`블루포트`, `무인프린터`, `건양회관 315호`처럼 검색해 장소를 선택하면 층과 시설명이 강조됩니다. 시설명이 확인된 경우에도 방의 실제 위치나 출입구를 확인할 수 있는 평면도가 없으면 층까지만 안내합니다.
+
+| 반영 항목 | 공개 자료 |
+| --- | --- |
+| 외형과 건물 배치 | [글로컬캠퍼스 전경](https://www.konyang.ac.kr/kor/sub01_02_02_02.do) · [캠퍼스 조감도](https://www.konyang.ac.kr/cyber/images/campus/chang_gyu.png) · [인성관 위치](https://www.konyang.ac.kr/insung/sub01_04.do) |
+| 학부·학과 행정실, 창업보육센터 | [신입생 안내](https://www.konyang.ac.kr/kor/sub06_09_05.do) · [교내 사업장 안내](https://www.konyang.ac.kr/ekubi/sub03_01_01.do) |
+| 식당, 카페, 편의점, 무인프린터, 학생 지원 | [편의시설](https://www.konyang.ac.kr/kor/sub06_06_01_02.do) · [보건진료소](https://www.konyang.ac.kr/kor/sub06_06_08.do) · [학생상담센터](https://kyucounsel.konyang.ac.kr/kyucounsel/sub01_04.do) |
+| 기숙사와 실내 체육시설 | [인성관 시설현황](https://www.konyang.ac.kr/insung/sub02_01.do) · [짐나지움 지하 1층](https://www.konyang.ac.kr/gymnasium/sub03_01.do) · [1층](https://www.konyang.ac.kr/gymnasium/sub03_02.do) · [3층](https://www.konyang.ac.kr/gymnasium/sub03_04.do) |
+
+선행화학사는 대학 투어와 인성관의 안내가 달라 인성관 시설현황의 지상 10층을 적용했습니다. 반야학사와 선행화학사의 외곽을 분리하면서 이전 반야학사 도면은 기존 브라우저에 별도로 보존합니다. 이전 도면이 있는 층에서 **⋯ → 분리 전 도면 내보내기**로 원본 JSON을 받을 수 있습니다.
+
 ## 수정과 확인
 
 | 파일 | 역할 |
 | --- | --- |
 | `src/campus.js` | 건물, 출입 지점, 시설, 관련 학과, 캠퍼스 도로와 배치 |
-| `src/model.js`, `src/terrain.js` | 3D 건물, 수목, 도로, 운동장, 주차장 모델링 |
+| `src/model.js`, `src/landmarks.js`, `src/terrain.js` | 건물별 외관, 수목, 도로, 운동장, 주차장 모델링 |
 | `src/studio.js`, `studio.css` | 실내 편집기 화면 및 입력 처리 |
 | `src/indoor.js`, `src/blueprint.js`, `src/indoor-model.js` | 예시 배치, 유효성 검사, 저장, 2D 및 3D 도면 |
 | `src/paths.js` | 교차점 분할과 경로 계산 |

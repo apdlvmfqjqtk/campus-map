@@ -9,6 +9,7 @@ import {
   blank,
   getPlan,
   storedPlan,
+  oldBanyaPlan,
   savePlan,
   validatePlan,
   labelOf,
@@ -58,6 +59,7 @@ const ui = `
         <label id="ed-copy-entry">${icon('copy', 18)}<select id="ed-copy-from" aria-label="같은 건물의 다른 층에서 복사"></select></label>
         ${button('reference', 'image-up', '배경 도면 불러오기', true)}
         ${button('export', 'download', '이 층 JSON 내보내기', true)}
+        ${button('legacy', 'download', '분리 전 도면 내보내기', true)}
         ${button('import', 'upload', '이 층 JSON 불러오기', true)}
         ${button('empty', 'file-plus-2', '빈 도면으로 시작', true)}
         ${button('reset', 'rotate-ccw', '예시 도면 복원', true)}
@@ -194,6 +196,7 @@ export function createStudio(campuses, onClose) {
       level
     );
     el('reset').hidden = plan.key !== sampleKey;
+    el('legacy').hidden = !oldBanyaPlan(p, level);
     const available = levels(p).filter((f) => f !== level && getPlan(p, f)?.rooms.length);
     el('copy-entry').hidden = !available.length;
     el('copy-from').innerHTML =
@@ -204,6 +207,8 @@ export function createStudio(campuses, onClose) {
     setTool('pick');
     switchMode(false);
     el('inspector').parentElement.scrollTop = 0;
+    if (!el('legacy').hidden && !storedPlan(p, level))
+      flash('건물 외곽이 바뀌었습니다. 도면 메뉴에서 분리 전 도면을 내려받을 수 있어요.');
   }
   el('place').innerHTML = Object.values(campuses)
     .map(
@@ -300,13 +305,15 @@ export function createStudio(campuses, onClose) {
   };
   el('empty').onclick = () => change(blank(p, level));
   el('reset').onclick = () => change(example());
-  el('export').onclick = () => {
+  function download(json, suffix = '') {
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(plan, null, 2)], { type: 'application/json' }));
-    link.download = p.name + '-' + level + '.json';
+    link.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    link.download = p.name + '-' + level + suffix + '.json';
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 2000);
-  };
+  }
+  el('export').onclick = () => download(JSON.stringify(plan, null, 2));
+  el('legacy').onclick = () => download(oldBanyaPlan(p, level), '-분리전');
   el('import').onclick = () => el('json').click();
   el('json').onchange = async (e) => {
     const file = e.target.files[0];

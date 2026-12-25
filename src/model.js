@@ -1,6 +1,7 @@
 import * as T from '../vendor/three.module.min.js';
 import { distance, between } from './paths.js';
 import { terrain, randomSource } from './terrain.js';
+import { landmark, pavilion } from './landmarks.js';
 
 const cube = new T.BoxGeometry().toNonIndexed();
 const round = new T.CylinderGeometry(1, 1, 1, 24).toNonIndexed();
@@ -105,15 +106,21 @@ function facade(style) {
 }
 
 function structure(p, parts, texture, rng) {
-  const { style, levels, outline } = p,
+  const { style, levels } = p,
     [x, z] = p.pos;
   const h = levels * (style === 'tower' ? 1.48 : 1.95) + (style === 'gym' ? 4 : style === 'concert' ? 3 : 0);
+  const glocal = p.id.startsWith('c');
+  // The circular terraces are lower than the main block. Keep the full footprint for plans.
+  const outline =
+    p.id === 'c4'
+      ? [p.outline[3], p.outline[4], p.outline[5], [55.55, 29.76], p.outline[16], p.outline[17]]
+      : p.outline;
   const coords = [],
     uv = [];
   const contour = outline.map(([a, b]) => new T.Vector2(a, b));
   for (const [a, b, c] of T.ShapeUtils.triangulateShape(contour, [])) {
     parts.face(
-      style === 'hospital' ? '#b8d9d2' : '#c8cfd0',
+      style === 'hospital' ? '#b8d9d2' : ['c1', 'c2', 'c5', 'c6'].includes(p.id) ? '#8bb49d' : '#c8cfd0',
       ...[a, b, c].map((i) => [outline[i][0], h, outline[i][1]])
     );
   }
@@ -157,7 +164,7 @@ function structure(p, parts, texture, rng) {
   geo.computeVertexNormals();
   const walls = new T.Mesh(geo, new T.MeshLambertMaterial({ map: texture, side: T.DoubleSide }));
   walls.castShadow = walls.receiveShadow = true;
-  if (style !== 'gym') {
+  if (!glocal || p.id === 'c2') {
     const [u, v] = p.door;
     let best = Infinity,
       base,
@@ -195,7 +202,8 @@ function structure(p, parts, texture, rng) {
           );
     }
   }
-  if (style === 'classic') {
+  if (glocal) landmark(p, parts, h);
+  else if (style === 'classic') {
     const a = z - 1.1,
       b = z + 4.9;
     parts.box('#fff9ea', x, h + 0.16, z, 10.6, 1.55, 8.8, -0.02);
@@ -217,23 +225,6 @@ function structure(p, parts, texture, rng) {
       parts.box('#f5efdf', x + 5.7 * s, h * 0.51, z + 4, 0.9, h, 2.4);
       parts.box('#f9f4e8', x + 5.7 * s, h - 0.1, z + 4, 1.4, 0.48, 2.8);
     }
-  } else if (style === 'gym') {
-    for (let i = -7; i <= 7; i++) {
-      const t = i * 1.91;
-      parts.box(
-        i % 2 ? '#e1e7eb' : '#f5f6f0',
-        x - Math.sin(0.265) * t,
-        h + 1.27 - t * t * 0.006,
-        z + Math.cos(0.265) * t,
-        29.8,
-        0.7,
-        2.08,
-        0.265
-      );
-    }
-    parts.box('#5390aa', x - 3.55, h * 0.45, z + 13.6, 28, h * 0.85, 1.3, 0.265);
-    for (let i = -6; i <= 6; i++)
-      parts.box('#f4f1e6', x - 3.55 + i * 2.15, h * 0.46, z + 13.6 + i * 0.59, 0.15, h * 0.9, 1.5, 0.265);
   } else {
     // Mechanical rooms, roof vents, and skylights follow the longest wing.
     let edge,
@@ -265,15 +256,6 @@ function structure(p, parts, texture, rng) {
         }
       } else if (rng() > 0.15) parts.box('#8098a6', u, h + 0.26, v, 5, 0.48, 2, angle);
     }
-  }
-  if (style === 'hall' || style === 'concert') {
-    const a = style === 'hall' ? 45 : 48,
-      b = style === 'hall' ? 32 : -1,
-      r = style === 'hall' ? 5.7 : 6.6;
-    parts.cylinder('#4c879f', a, h * 0.49, b, r, h * 0.98);
-    for (let j = 1; j <= levels; j++)
-      parts.cylinder(style === 'hall' ? '#ce8068' : '#fff3de', a, (h * j) / levels - 0.45, b, r + 0.08, 0.8);
-    parts.cylinder('#f3efe2', a, h + 0.27, b, r + 0.14, 0.4);
   }
   return { walls, h };
 }
@@ -309,25 +291,31 @@ function outdoor(p, parts) {
       parts.box('#448298', x, 1, z - 2, 4.9, 0.68, 1.4);
       return 2.5;
     case 'fountain':
-      parts.cylinder('#f6efe1', x, 0.32, z, 4.6, 0.64);
-      parts.cylinder('#57bed4', x, 0.66, z, 4.1, 0.1);
-      for (let i = 0; i < 12; i++)
-        parts.cylinder(
-          '#b9ebf2',
-          x + 2.35 * Math.sin(i * 0.524),
-          1.05,
-          z + 2.35 * Math.cos(i * 0.524),
-          0.11,
-          1.1
-        );
-      parts.cylinder('#fcf8ef', x, 1.49, z, 0.49, 2.2);
-      parts.cylinder('#f9f4e5', x, 2.4, z, 1.6, 0.2);
-      parts.cylinder('#bcf4ff', x, 3, z, 0.18, 1.15);
+      parts.cylinder('#e5dfcd', x, 0.13, z, 4.95, 0.26);
+      parts.cylinder('#65bfce', x, 0.26, z, 4.29, 0.1);
+      for (let i = 0; i < 20; i++) {
+        const a = (i * Math.PI) / 10;
+        const u = Math.sin(a),
+          v = Math.cos(a);
+        const jet = new T.TubeGeometry(
+          new T.QuadraticBezierCurve3(
+            new T.Vector3(3.6 * u, 0.33, 3.6 * v),
+            new T.Vector3(2.31 * u, 4.3, 2.31 * v),
+            new T.Vector3(u, 0.33, v)
+          ),
+          8,
+          0.056,
+          4,
+          false
+        ).toNonIndexed();
+        parts.solid(jet, '#c6f2ff', x, 0, z, 1, 1, 1);
+        jet.dispose();
+      }
+      parts.cylinder('#e1faff', x, 1.87, z, 0.27, 3.27);
       return 3.6;
     case 'monument':
-      parts.cylinder('#e2ddd0', x, 0.28, z, 2, 0.52);
-      parts.box('#7c8585', x, 1.95, z, 1, 3.5, 0.78);
-      return 4;
+      pavilion(parts, x, z);
+      return 5.6;
     case 'stadium':
       for (const t of [-1, 1]) {
         parts.box('#fbfaf2', x + 19.5 * t, 1, z, 1.3, 2, 23);
@@ -338,10 +326,31 @@ function outdoor(p, parts) {
         }
       }
       return 1;
+    case 'forum':
+      for (let i = 0; i < 12; i++) {
+        const a = (i - 5.5) * 0.19;
+        for (const r of [3, 3.8, 4.6])
+          parts.box(
+            '#b9926c',
+            x + r * Math.sin(a),
+            (r - 2.3) * 0.24,
+            z - r * Math.cos(a),
+            r * 0.196,
+            (r - 2.3) * 0.48,
+            0.82,
+            a
+          );
+      }
+      return 1.2;
     case 'golf':
-      for (let i = -1; i <= 1; i += 0.2)
-        for (const t of [-1, 1]) parts.box('#589d7b', x + i * 17, 2.3, z + t * 6.1 - i, 0.15, 4.6, 0.15);
-      return 2;
+      for (const t of [-1, 1]) {
+        for (let i = -5; i <= 5; i++)
+          parts.box('#41765e', x + i * 3.42, 3.88, z + t * 6.1 - i * 0.205, 0.13, 7.76, 0.13);
+        for (let j = 1; j <= 8; j++) parts.box('#509a75', x, j * 0.96, z + t * 6.1, 34.3, 0.072, 0.08, -0.06);
+      }
+      parts.box('#d9f1ea', x + 15.97, 2.13, z - 0.97, 3.32, 4.26, 12, -0.06);
+      parts.box('#7ba79f', x + 15.97, 4.37, z - 0.97, 3.72, 0.29, 12.52, -0.06);
+      return 7.8;
     default:
       return 0.35;
   }
@@ -422,7 +431,7 @@ export function build(campus, links, webgl) {
       const { walls, h } = structure(p, parts, textures[p.style], rng);
       p.objects.push(walls);
       p.wallHeight = h;
-      p.height = h + (p.style === 'classic' ? 4 : 1.6);
+      p.height = h + (p.style === 'classic' ? 4.4 : p.style === 'concert' ? 3.6 : 1.6);
     } else p.height = outdoor(p, parts);
     if (parts.pos.length) p.objects.push(parts.mesh());
     if (!p.levels) {

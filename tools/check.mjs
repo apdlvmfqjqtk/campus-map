@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { nonsan, daejeon } from '../src/campus.js';
+import { nonsan, daejeon, findFacility, METRES } from '../src/campus.js';
 import { network, inside, between, distance } from '../src/paths.js';
 import assert from 'node:assert/strict';
 import { levels, frameOf, example, room, validatePlan, blank, searchIndoor, problem } from '../src/indoor.js';
 import { makeInterior, disposeInterior } from '../src/indoor-model.js';
-import { METRES } from '../src/campus.js';
+import { landmark } from '../src/landmarks.js';
 const glb = readFileSync(new URL('../scene.glb', import.meta.url));
 const ns = nonsan(
   glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.length),
@@ -46,6 +46,40 @@ for (const campus of [ns, daejeon()]) {
 }
 
 const buildings = [...ns.places, ...daejeon().places].filter((p) => p.levels);
+const glocal = ns.places.filter((p) => p.levels);
+for (const p of glocal) {
+  assert(inside(p.pos, p.outline), 'Label outside ' + p.name);
+  assert(!inside(p.door, p.outline), 'Entrance inside ' + p.name);
+  for (const other of glocal) {
+    if (p !== other) assert(!p.outline.some((a) => inside(a, other.outline)), p.name + ' / ' + other.name);
+  }
+  let count = 0;
+  const primitive = (color, ...args) => {
+    assert(args.flat().every(Number.isFinite), 'Invalid geometry in ' + p.name);
+    count++;
+  };
+  landmark(p, { box: primitive, cylinder: primitive, face: primitive }, p.levels * 1.95);
+  assert(count > 0, 'Missing exterior for ' + p.name);
+}
+for (const [id, q, floor] of [
+  ['c1', '경상학관 113호', '1F'],
+  ['c2', '인문학관 102호', '1F'],
+  ['c3', '자연학관 111호', '1F'],
+  ['c4', '보건진료소', '3F'],
+  ['c4', '건양회관 413호', '4F'],
+  ['c5', '의140호', '1F'],
+  ['c6', '429호', '4F'],
+  ['c6', '창업보육센터', '2F'],
+  ['c9', 'CUBE', 'B1'],
+  ['c13', '스쿼시', '1F'],
+]) {
+  const p = glocal.find((p) => p.id === id);
+  assert.equal(findFacility(p, q)?.level, floor, q);
+  assert(levels(p).includes(floor));
+}
+assert.equal(glocal.filter((p) => findFacility(p, 'CU')).length, 5);
+assert.equal(glocal.filter((p) => findFacility(p, 'CUBE')).length, 4);
+console.log(glocal.length, 'Glocal exteriors, locations and facilities OK');
 {
   const planKeys = new Set();
   for (const p of buildings) {

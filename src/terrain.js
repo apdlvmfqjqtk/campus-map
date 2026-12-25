@@ -229,7 +229,8 @@ export function terrain(campus, links, flat = false) {
         court(16, 8, '#639baf', true);
         break;
       case 'pitch':
-        court(19, 10, '#52a882');
+        ctx.rotate(Math.PI / 2 - 0.05);
+        court(18, 11, '#52a882');
         break;
       case 'golf':
         ctx.rotate(-0.06);

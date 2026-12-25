@@ -171,9 +171,29 @@ function place(
   };
 }
 const road = (width, points, walkable = true) => ({ width, points, walkable });
+
+// Let a building name and a room number be searched together. Keep confirmed
+// directory entries separate from the optional room polygons drawn by users.
+export function findFacility(p, query) {
+  const norm = (s) => s.toLowerCase().replace(/[\s.·-]/g, '');
+  const name = norm(p.name);
+  let q = norm(query);
+  if (!q || name.includes(q)) return;
+  if (q.startsWith(name)) q = q.slice(name.length);
+  for (const [label, text] of p.floors) {
+    const item = text.split(' · ').find((s) => (q === 'cu' ? /\bCU\b/i.test(s) : norm(s).includes(q)));
+    if (!item) continue;
+    return { level: label.replace(/^(\d+)–\d+F$/, '$1F').replace('↑', ''), item };
+  }
+}
+
 export function nonsan(buffer, segments) {
   const g = readOutlines(buffer),
     r = roadLines(segments);
+  // GLB mesh 13 joins two independent halls. The university's residence
+  // map identifies its diagonal west wing as Seonhaenghwa, not Banya.
+  const banya = [[-2.2, -89.9], ...g[13].slice(3, 7), [-2.4, -97.55]];
+  const seonhaenghwa = rect(-10.65, -89.1, 19, 6, -1.116);
   const places = [
     place(
       'c0',
@@ -185,7 +205,7 @@ export function nonsan(buffer, segments) {
       g[5],
       7,
       'classic',
-      'B1 반야홀 · 학습실|1F 학생·장학 업무 · 입학취업부 · CU 편의점|2F 명곡도서관 · 도서 대출 · 자료실|3F G-station · 희영문화홀|4F 보존서고 · 총동문회실|5F 총장실 · 비서실|6F 무궁화장홀 · 세미나실|7F 사이버스튜디오',
+      'B1 반야홀 · 학습실 · 시설팀 · 안전관리팀|1F 학생·장학 업무 · 입학취업부 · 장애학생지원센터 · 현장실습지원센터 · CU 편의점 · 인터넷카페 CUBE 무인프린터|2F 명곡도서관 · 도서 대출 · 자료실 · 공용사물함|3F G-station · 희영문화홀 · 글로컬대학사업추진단|4F 보존서고 · 총동문회실 · 고충처리상담실|5F 총장실 · 비서실|6F 무궁화장홀 · 세미나실 · 정보통신팀|7F 사이버스튜디오',
       '본관 중앙도서관 도서실 열람실'
     ),
     place(
@@ -193,12 +213,12 @@ export function nonsan(buffer, segments) {
       '건양회관',
       'life',
       '학생식당 · 편의시설',
-      [34, 26],
-      [30, 33],
+      [34, 25],
+      [31, 33],
       g[9],
       5,
       'hall',
-      'B1 FUN LAB · SPORTS LAB|1F 학생식당 · 교직원식당 · 통학버스 업무|2F 편의점 · 프린터실 · 서점 · 하나은행 · 우편취급국|3F 총학생회 · 방송실 · 학보사|4F 학생상담센터 · 인권센터|5F 국제교육팀 · 한국어교육센터',
+      'B1 FUN LAB · SPORTS LAB · 성신컴퓨터|1F 학생식당 · 교직원식당 · 통학버스 업무 · 유학생조리실|2F 세븐일레븐 편의점 · 블루포트 카페(BLUEPOT) · 프린터실 · 복사실 · 서점·문구 · 안경점 · 무인사진관 · 하나은행 · 우편취급국(우체국)|3F 315호 보건진료소 · 예비군대대 · 총학생회 · 방송실 · 학보사 · 박범신 미니문학관|4F 413호 학생상담센터 · 인권센터 · 토익사무실|5F 국제교육팀 · 한국어교육센터 · 유학생지원센터 · 글로벌라운지',
       'GCC G.C.C 학식 매점 카페 식당 우체국 학생회관'
     ),
     place(
@@ -211,7 +231,7 @@ export function nonsan(buffer, segments) {
       g[2],
       4,
       'brick',
-      '1F 행정실 · 강의실 · 정보보호영재교육원|2F 실험·실습실 · 교수연구실|3F 융합디자인 스튜디오 · 실험실|4F 강의실 · 중앙시약공급실',
+      '1F 111호 학부·학과 행정실 · CUBE 무인프린터 · 강의실 · 정보보호영재교육원 · 다빈치홀 · 글로벌 어학실|2F 반도체 실습실 · 실험실 · 교수연구실 · CLD 강의실|3F 융합디자인 스튜디오 · 실험실 · 프로젝트실 · 설계실 · 출력실|4F 강의실 · 전산실습실 · 융합발전소 · 중앙시약공급실',
       '자연과학'
     ),
     place(
@@ -224,7 +244,7 @@ export function nonsan(buffer, segments) {
       g[4],
       5,
       'brick',
-      'B1 심폐소생술 교육센터|1F 행정실 · 강당 · CU 편의점|2F 취업상담실 · 자료실|3F 기악실 · 실습실 · 학습실|4F 방송제작실 · 영상편집·녹음실|5F 사진·영상 스튜디오',
+      'B1 심폐소생술(CPR) 교육센터|1F 102호 학부·학과 행정실 · 강당 · PBL실 · CU 편의점 · 인터넷카페 CUBE 무인프린터|2F 취업상담실 · 자료실 · 장애학생학습지원실|3F 기악실 · 실습실 · 학습실 · KSIB 스튜디오|4F 방송제작실 · 영상편집·녹음실 · 예비교사자료실|5F 사진·영상 스튜디오 · 디자인 실습실 · 공연실습실 · PC실',
       'CPR'
     ),
     place(
@@ -237,7 +257,7 @@ export function nonsan(buffer, segments) {
       g[3],
       4,
       'brick',
-      'B1 시설팀 작업실|1F 강당 · E-BIZ 카페 · CU 편의점|2F 멀티미디어 강의실 · 취업상담실|3F 교수연구실 · 학습실|4F 아고라 강의실 · 실습실',
+      'B1 시설팀 작업실|1F 113호 학부·학과 행정실 · 강당 · 블루포트 카페(BLUEPOT) · E-BIZ 카페 · CU 편의점|2F 멀티미디어 강의실 · 취업상담실 · 비즈니스영어 학습방|3F 교수연구실 · 학습실 · 트랙실|4F 아고라 강의실 · 실습실',
       '경영 상경'
     ),
     place(
@@ -250,8 +270,8 @@ export function nonsan(buffer, segments) {
       g[8],
       5,
       'brick',
-      'B1 무도장 · 의료공학강당|1F 3D프린터실 · 설계실 · CU 편의점|2F 산학협력단 · 강의실|3F 뷰티아트실 · 코스메틱 실습 공간|4F 영상실험실 · 대학원실|5F 심리상담 실습실 · 개인상담실',
-      '공대 공학관'
+      'B1 무도장 · 의료공학강당 · 제도실|1F 의140호 학부·학과 행정실 · 3D프린터실 · 설계실 · 창의발전소 · CU 편의점|2F 산학협력단 · 강의실 · 소방특성화실 · IoT Lab|3F 뷰티아트실 · GMP실습실 · 코스메틱 실습 공간|4F 영상실험실 · 대학원실 · 분석기기실|5F 심리상담 실습실 · 개인상담실 · 미술치료실 · 공동훈련센터',
+      '공대 공학관 의공학관'
     ),
     place(
       'c6',
@@ -263,26 +283,26 @@ export function nonsan(buffer, segments) {
       g[7],
       5,
       'brick',
-      '1F 환경시험 평가실 · 시제품 제작|2F 학생창업공간 · 대회의실|3F 강의실 · 실습실|4F 이노카페 · 행정실|5F 교수연구실 · 공무원준비반'
+      'B1 입주기업|1F 환경시험 평가실 · 시제품 제작 · 입주기업|2F 201호 창업보육센터 · 산학협력단 · 학생창업공간 · 대회의실|3F 강의실 · 실습실 · 입주기업|4F 429호 학부·학과 행정실 · 이노카페 · PBL실|5F 교수연구실 · 공무원준비반 · HAM박물관 · 군사과학연구소'
     ),
     place(
       'c7',
       '콘서트홀',
       'sport',
-      '공연장 · 창업동아리실',
+      '대형 공연장 · 창업동아리실',
       [48, -7],
-      [49, 2],
+      [49, 3.5],
       g[6],
       3,
       'concert',
-      '1F 창업동아리실 · 산업디자인센터 · 공동활용장비센터',
+      '1F 창업동아리실 · 산업디자인센터 · 공동활용장비센터 · 그래픽디자인실 · 실사출력실',
       '강당 공연 문화'
     ),
     place(
       'c8',
       '매직센터',
       'study',
-      '로봇교육 · 푸드테크 연구',
+      '로봇교육 · 푸드테크 연구 · 인성관',
       [44, -41],
       [44, -36],
       [
@@ -293,8 +313,8 @@ export function nonsan(buffer, segments) {
       ],
       4,
       'stone',
-      '1F 3D제조혁신실|2F 로봇교육실|3F 스마트푸드테크 실증지원센터|4F 힐링존',
-      '기숙사 생활관'
+      'B1 층별 시설 미확인|1F 3D제조혁신실 · K-방위산업지원센터 · 글로컬인재양성센터 · 강당|2F 로봇교육실 · 합성환경실험실 · 시뮬레이션 강의실|3F 스마트푸드테크 글로컬실증지원센터 · 국방전략발전연구센터 · 민군겸용데이터센터|4F 힐링존',
+      '기숙사 생활관 이노비전센터'
     ),
     place(
       'c13',
@@ -306,7 +326,7 @@ export function nonsan(buffer, segments) {
       g[1],
       3,
       'gym',
-      'B1 피트니스센터 · GX룸 · 샤워실|1F 선수대기실 · 회의실|2F 실내체육관 · 관람석|3F 볼링장 · 세미나실',
+      'B1 피트니스센터 · GX룸 · 샤워실 · 탈의실|1F 대체육관(배드민턴) · 스쿼시장 · 선수대기실 · 회의실|3F 볼링장 · 동아리방 · 세미나실',
       '헬스장 운동 배드민턴'
     ),
     place(
@@ -319,7 +339,7 @@ export function nonsan(buffer, segments) {
       g[12],
       5,
       'dorm',
-      'B1 세탁실 · 택배보관실 · 체력단련실|1F 통합행정실 · PoDo 카페 · 우편보관함|2–5F 사생실',
+      'B1 한솔분식 · 세탁실 · 택배보관실 · 체력단련실|1F 인성관 통합행정실 · PoDo 카페 · 우편보관함 · 사생실|2–5F 사생실',
       '생활관'
     ),
     place(
@@ -332,7 +352,7 @@ export function nonsan(buffer, segments) {
       g[10],
       6,
       'dorm',
-      'B1 CU 편의점 · 세탁실 · 학습실|1F 관리실 · 생활상담실|2–5F 사생실|6F 교원 숙소',
+      'B1 CU 편의점 · CUBE 무인프린터(CU 앞) · 세탁실 · 학습실|1F 관리실 · 생활상담실 · 인터넷카페 · 사생실|2–5F 사생실|6F 교원 숙소',
       '생활관'
     ),
     place(
@@ -345,7 +365,7 @@ export function nonsan(buffer, segments) {
       g[11],
       5,
       'dorm',
-      'B1 학습실 · 다목적실 · 세탁실|1F 관리실 · 사생실|2–5F 사생실',
+      'B1 학습실 · 다목적실 · 고시실 · 세탁실 · 휴게실|1F 관리실 · 사생실 · 인터넷카페|2–5F 사생실',
       '생활관'
     ),
     place(
@@ -353,12 +373,12 @@ export function nonsan(buffer, segments) {
       '반야학사',
       'dorm',
       '인성관 · 시청각실',
-      [3, -93],
-      [5, -88],
-      g[13],
+      [7, -94],
+      [7, -88],
+      banya,
       4,
       'stone',
-      'B1 시청각실 · 학습실|1F 관리실 · 세탁실|2–4F 사생실',
+      'B1 시청각실 · 학습실|1F 관리실 · 세탁실 · 인터넷카페 · 사생실|2F 사생실|3F 사생실 · 세탁실|4F 사생실',
       '생활관'
     ),
     place(
@@ -366,12 +386,12 @@ export function nonsan(buffer, segments) {
       '선행화학사',
       'dorm',
       '인성관 · 체력단련실',
-      [-25, -91],
-      [-22, -87],
-      rect(-25, -92, 19, 6, -0.62),
+      [-10.65, -89.1],
+      [-6.2, -87],
+      seonhaenghwa,
       10,
       'tower',
-      'B1 학습실 · 세탁실 · 체력단련실|1F 관리실 · 사생실|2F↑ 사생실 · 휴게실',
+      'B1 학습실 · 인터넷카페 · 세탁실 · 체력단련실|1F 관리실 · 사생실|2–10F 사생실 · 휴게실',
       '생활관'
     ),
     place(
@@ -458,11 +478,13 @@ export function nonsan(buffer, segments) {
       '풋살경기장',
       'sport',
       '인조잔디 풋살장',
-      [83, -57],
-      [73, -57],
-      rect(83, -57, 19, 10),
+      [82, -57],
+      [75, -57],
+      rect(82, -57, 11, 18, -0.05),
       0,
-      'pitch'
+      'pitch',
+      '',
+      '풋살장 축구장'
     ),
     place('c19', '농구장', 'sport', '야외 농구 코트', [-36, -2], [-36, 3], rect(-36, -2, 16, 8), 0, 'basket'),
     place(
@@ -588,8 +610,13 @@ export function nonsan(buffer, segments) {
         [-76.5, 46.7],
       ],
       [
-        [-25, -88],
-        [-17, -76],
+        [-6.2, -87],
+        [0, -81],
+        [7, -80],
+        [7, -77],
+      ],
+      [
+        [0, -81],
         [-8.55, -68.82],
       ],
       [
@@ -622,7 +649,7 @@ export function nonsan(buffer, segments) {
         [63.29, -28.25],
       ],
       [
-        [49, 2],
+        [49, 3.5],
         [49, 12.2],
       ],
       [
@@ -657,7 +684,7 @@ export function nonsan(buffer, segments) {
       [
         [25, 47],
         [25, 38],
-        [30, 33],
+        [31, 33],
       ],
       [
         [18, 54],
@@ -678,7 +705,7 @@ export function nonsan(buffer, segments) {
         [13, 21],
       ],
       [
-        [30, 33],
+        [31, 33],
         [36.85, 43.43],
       ],
     ].map((p) => road(1.65, p)),
