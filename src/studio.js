@@ -15,7 +15,10 @@ import {
   labelOf,
   grid,
   problem,
-  room,
+  drawingStart,
+  drawInside,
+  tapInside,
+  limitEdit,
 } from './indoor.js';
 import { blueprint, escapeText as esc } from './blueprint.js';
 import { preview3D } from './indoor-model.js';
@@ -433,7 +436,10 @@ export function createStudio(campuses, onClose) {
     const [x, y] = coords();
     el('zoom').textContent = Math.round(zoom * 100) + '%';
     el('paper').setAttribute('transform', `translate(${x} ${y}) scale(${scale})`);
-    el('paper').innerHTML = blueprint(frame, plan, index, scale, invalid, ref);
+    // A pointer gesture is only a preview until release, including during a pinch or cancel.
+    const draft = drag?.preview ? { rooms: plan.rooms.slice() } : plan;
+    if (drag?.preview) draft.rooms[index] = drag.preview;
+    el('paper').innerHTML = blueprint(frame, draft, index, scale, invalid, ref);
   }
   function magnify(factor, x = area.clientWidth / 2, y = area.clientHeight / 2) {
     if (three) {
@@ -555,7 +561,22 @@ export function createStudio(campuses, onClose) {
           const r = selected(),
             before = snapshot(),
             prop = input.dataset.prop;
-          const next = { ...r, [prop]: input.type === 'number' ? input.valueAsNumber : input.value };
+          const numeric = input.type === 'number';
+          const value = numeric ? input.valueAsNumber : input.value;
+          let next = { ...r, [prop]: value };
+          const resize = prop === 'w' || prop === 'h';
+          if (numeric && Number.isFinite(value) && (!resize || value >= Number(input.min))) {
+            const delta = value - r[prop];
+            const horizontal = prop === 'x' || prop === 'w';
+            const limited = limitEdit(
+              r,
+              horizontal ? delta : 0,
+              horizontal ? 0 : delta,
+              frame.poly,
+              resize ? { right: true, bottom: true } : null
+            );
+            if (Math.abs(limited[prop] - value) > 1e-8) next = limited;
+          }
           if (prop === 'kind') {
             if (r.name === types[r.kind][0]) next.name = types[next.kind][0];
             if (['wall', 'hall'].includes(next.kind)) next.door = 'none';
@@ -566,6 +587,7 @@ export function createStudio(campuses, onClose) {
             input.value = r[prop];
             return;
           }
+          if (numeric && Math.abs(next[prop] - value) > 1e-8) flash('건물 윤곽에 맞춰 조정했습니다.');
           plan.rooms[index] = next;
           commit(before);
         })
@@ -694,9 +716,13 @@ export function createStudio(campuses, onClose) {
         flash('층마다 공간을 300개까지 추가할 수 있습니다.', true);
         return;
       }
-      const next = room(tool, grid(a), grid(b), 0, 0);
-      index = plan.rooms.push(next) - 1;
-      drag = { ...base, mode: 'add', r: { ...next } };
+      const anchor = drawingStart(a, b, frame.poly);
+      if (!anchor) {
+        flash('건물 윤곽 안에서 그리기를 시작하세요.', true);
+        return;
+      }
+      index = plan.rooms.length;
+      drag = { ...base, mode: 'add', anchor, kind: tool };
     } else {
       if (!handle) index = at(a, b);
       if (index < 0) {
@@ -742,35 +768,18 @@ export function createStudio(campuses, onClose) {
     }
     if (!drag.moved && Math.hypot(e.clientX - px, e.clientY - py) < 3) return;
     drag.moved = true;
-    const [u, v] = local(e),
-      dx = grid(u - a),
-      dy = grid(v - b),
-      next = { ...r };
+    const [u, v] = local(e);
+    let next;
     if (mode === 'add') {
-      next.x = Math.min(r.x, grid(u));
-      next.y = Math.min(r.y, grid(v));
-      next.w = Math.abs(grid(u) - r.x);
-      next.h = Math.abs(grid(v) - r.y);
-      if (next.kind === 'wall') {
-        if (next.w >= next.h) {
-          next.y = r.y;
-          next.h = 0.2;
-        } else {
-          next.x = r.x;
-          next.w = 0.2;
-        }
-      }
+      next = drawInside(drag.kind, drag.anchor, u, v, frame.poly);
     } else if (mode === 'move') {
-      next.x += dx;
-      next.y += dy;
+      const prev = drag.preview ?? r;
+      next = limitEdit(prev, grid(r.x + u - a - prev.x), grid(r.y + v - b - prev.y), frame.poly);
     } else {
-      if (!handle.right) next.x += dx;
-      if (!handle.bottom) next.y += dy;
-      next.w += handle.right ? dx : -dx;
-      next.h += handle.bottom ? dy : -dy;
+      next = limitEdit(r, grid(u - a), grid(v - b), frame.poly, handle);
     }
-    drag.issue = problem(next, frame.poly, plan.rooms, index);
-    if (next.w >= 0 && next.h >= 0) plan.rooms[index] = next;
+    drag.preview = next;
+    drag.issue = next ? problem(next, frame.poly, plan.rooms, index) : '윤곽 안쪽으로 더 크게 그려 주세요.';
     draw(!!drag.issue);
   }
   board.onpointermove = movePointer;
@@ -781,18 +790,17 @@ export function createStudio(campuses, onClose) {
     if (!drag || drag.id !== e.pointerId) return;
     const { mode, before, moved } = drag;
     if (mode === 'add' && !moved) {
-      const r = selected();
-      r.w = r.kind === 'wall' ? 5 : 4;
-      r.h = r.kind === 'wall' ? 0.2 : 3;
-      r.x -= 2;
-      r.y -= r.kind === 'wall' ? 0 : 1.5;
-      drag.issue = problem(r, frame.poly, plan.rooms, index);
+      drag.preview = tapInside(drag.kind, drag.anchor, frame.poly);
+      drag.issue = drag.preview
+        ? problem(drag.preview, frame.poly, plan.rooms, index)
+        : '이 위치에는 기본 크기가 맞지 않아요. 드래그해서 그려 주세요.';
     }
     if (drag.issue) {
       flash(drag.issue, true);
       cancelDrag();
       return;
     }
+    if (drag.preview) plan.rooms[index] = drag.preview;
     drag = null;
     if (mode === 'add') setTool('pick');
     if (mode !== 'pan') commit(before);

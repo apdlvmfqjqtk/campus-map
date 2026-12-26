@@ -1,5 +1,5 @@
 import { METRES } from './campus.js';
-import { inside } from './paths.js';
+import { closest, distance, inside } from './paths.js';
 
 // Plan coordinates are metres along the main walls of the original footprint.
 export const types = {
@@ -80,17 +80,17 @@ export function doorInfo(r) {
   if (r.door === 'none') return null;
   const horizontal = ['top', 'bottom'].includes(r.door);
   const length = horizontal ? r.w : r.h;
-  const span = Math.min(length * 0.6, 1.55);
+  const span = Math.min(length * 0.6, horizontal ? r.h : r.w, 1.55);
   const start = Math.max(0.05, Math.min(length - span - 0.05, (length * r.at) / 100 - span * 0.5));
   return { horizontal, span, start };
 }
 
 // Reject a rectangle spanning a re-entrant corner, even if all four corners fit.
-function fits({ x, y, w, h }, poly) {
-  const a = x + 0.001,
-    b = x + w - 0.001,
-    c = y + 0.001,
-    d = y + h - 0.001;
+function fits({ x, y, w, h }, poly, epsilon = 1e-8) {
+  const a = x + epsilon,
+    b = x + w - epsilon,
+    c = y + epsilon,
+    d = y + h - epsilon;
   if (
     ![
       [a, c],
@@ -120,10 +120,109 @@ function fits({ x, y, w, h }, poly) {
     return from < to;
   });
 }
-export function problem(r, poly, rooms, index = -1) {
-  if (![r.x, r.y, r.w, r.h].every(Number.isFinite) || Math.min(r.w, r.h) < (r.kind === 'wall' ? 0.15 : 1))
+
+// Allow starting on a wall, but never round a pointer outside the building into it.
+export function drawingStart(x, y, poly) {
+  const contains = (pt) =>
+    inside(pt, poly) || poly.some((p, i) => distance(pt, closest(pt, p, poly[(i + 1) % poly.length])) < 1e-8);
+  const point = [x, y];
+  if (!contains(point)) return;
+  const xs = [Math.floor(x * 2) / 2, Math.ceil(x * 2) / 2];
+  const ys = [Math.floor(y * 2) / 2, Math.ceil(y * 2) / 2];
+  return xs
+    .flatMap((u) => ys.map((v) => [u, v]))
+    .sort((a, b) => distance(a, point) - distance(b, point))
+    .find(contains);
+}
+
+const minimum = (r) => (r.kind === 'wall' ? 0.15 : 1);
+
+// Walk the drag in grid steps, including fast jumps between pointer events.
+// If one axis is blocked, slide along the other. A resize fixes the opposite corner.
+export function limitEdit(r, dx, dy, poly, corner = null) {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return r;
+  let current = r,
+    x = 0,
+    y = 0;
+  function advance(a, b) {
+    const u = x + a,
+      v = y + b;
+    const next = { ...r, x: r.x + u, y: r.y + v };
+    if (corner) {
+      if (corner.right) next.x = r.x;
+      if (corner.bottom) next.y = r.y;
+      next.w += corner.right ? u : -u;
+      next.h += corner.bottom ? v : -v;
+    }
+    if (Math.min(next.w, next.h) < minimum(r) || !fits(next, poly)) return false;
+    current = next;
+    x = u;
+    y = v;
+    return true;
+  }
+  const step = (v) => Math.max(-0.5, Math.min(0.5, v));
+  // A resized rectangle has a fixed corner. If the requested size fits,
+  // take it directly, even when one axis shrinks while the other grows.
+  if (corner && advance(dx, dy)) return current;
+  while (x !== dx || y !== dy) {
+    const a = step(dx - x),
+      b = step(dy - y);
+    if (advance(a, b)) continue;
+    if (a && b && (advance(a, 0) || advance(0, b))) continue;
+    break;
+  }
+  return current;
+}
+
+// Grow from a small valid rectangle, in any of the four drawing directions.
+export function drawInside(kind, [x, y], u, v, poly) {
+  let dx = grid(u) - x,
+    dy = grid(v) - y;
+  const wall = kind === 'wall';
+  if (wall) {
+    if (Math.abs(dx) >= Math.abs(dy)) dy = 0;
+    else dx = 0;
+  }
+  const w = wall ? (dx ? 0.5 : 0.2) : 1;
+  const h = wall ? (dy ? 0.5 : 0.2) : 1;
+  if (wall ? !dx && !dy : Math.abs(dx) < w || Math.abs(dy) < h) return;
+  const right = dx >= 0,
+    bottom = dy >= 0;
+  const seed = room(kind, right ? x : x - w, bottom ? y : y - h, w, h);
+  if (wall && !fits(seed, poly)) {
+    // On the south or east edge, put the wall thickness on the inside.
+    if (dx) seed.y -= h;
+    else seed.x -= w;
+  }
+  if (!fits(seed, poly)) return;
+  return limitEdit(seed, dx - Math.sign(dx) * w, dy - Math.sign(dy) * h, poly, { right, bottom });
+}
+
+// Keep the default tap size, shifting only far enough to clear the exterior.
+export function tapInside(kind, [x, y], poly) {
+  const wall = kind === 'wall';
+  const w = wall ? 5 : 4,
+    h = wall ? 0.2 : 3;
+  let best,
+    score = Infinity;
+  for (let i = 0; i <= w; i += 0.5) {
+    for (let j = 0; j <= h; j += wall ? h : 0.5) {
+      const d = (i - (wall ? 2 : w / 2)) ** 2 + (j - (wall ? 0 : h / 2)) ** 2;
+      if (d >= score) continue;
+      const next = room(kind, x - i, y - j, w, h);
+      if (fits(next, poly)) {
+        score = d;
+        best = next;
+      }
+    }
+  }
+  return best;
+}
+
+export function problem(r, poly, rooms, index = -1, tolerance) {
+  if (![r.x, r.y, r.w, r.h].every(Number.isFinite) || Math.min(r.w, r.h) < minimum(r))
     return '공간의 가로와 세로는 1m 이상으로 지정하세요.';
-  if (!fits(r, poly)) return '건물 윤곽 안에 배치하세요.';
+  if (!fits(r, poly, tolerance)) return '건물 윤곽 안에 배치하세요.';
   const conflict = rooms.find(
     (o, i) =>
       i !== index &&
@@ -165,7 +264,8 @@ export function validatePlan(data, p, level) {
       r.no.length > 14
     )
       throw Error('공간 정보 형식이 맞지 않습니다.');
-    const issue = problem(r, poly, rooms);
+    // Preserve the 1 mm tolerance of existing plans along rounded GLB walls.
+    const issue = problem(r, poly, rooms, -1, 0.001);
     if (issue) throw Error(issue);
     rooms.push(room(r.kind, r.x, r.y, r.w, r.h, r.no, r.name, r.door, r.at));
   }

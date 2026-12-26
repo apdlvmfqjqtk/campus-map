@@ -103,8 +103,12 @@ export function blueprint(frame, plan, index, k, invalid, reference) {
     ${dim(frame.w, 'translate(0 ' + -21 / k + ')')}${dim(frame.h, 'translate(' + -21 / k + ' ' + frame.h + ') rotate(-90)')}
     <polygon points="${poly}" fill="#fff" stroke="#fff" stroke-width=".42" class="paper-shadow"/>
     <polygon points="${poly}" fill="url(#ruler)"/>
-    ${ref ? `<image href="${reference.url}" x="${reference.x}" y="${reference.y}" width="${frame.w * reference.scale}" height="${frame.h * reference.scale}" opacity="${reference.opacity}" preserveAspectRatio="none"/>` : ''}
+    <defs><clipPath id="ed-footprint"><polygon points="${poly}"/></clipPath></defs>
+    <g clip-path="url(#ed-footprint)">
+      ${ref ? `<image href="${reference.url}" x="${reference.x}" y="${reference.y}" width="${frame.w * reference.scale}" height="${frame.h * reference.scale}" opacity="${reference.opacity}" preserveAspectRatio="none"/>` : ''}
+      ${fill}${doors}${labels}
+    </g>
     <polygon points="${poly}" fill="none" stroke="#35485a" stroke-linejoin="round" stroke-width=".44"/>
-    ${fill}${doors}${labels}${handles}
+    ${handles}
   </g>`;
 }

@@ -4,6 +4,7 @@ import { network, inside, between, distance, clearSegment, approach } from '../s
 import { snapEntry, validateEntries } from '../src/entrances.js';
 import assert from 'node:assert/strict';
 import { levels, frameOf, example, room, validatePlan, blank, searchIndoor, problem } from '../src/indoor.js';
+import { drawingStart, drawInside, tapInside, limitEdit } from '../src/indoor.js';
 import { makeInterior, disposeInterior } from '../src/indoor-model.js';
 import { landmark } from '../src/landmarks.js';
 const glb = readFileSync(new URL('../scene.glb', import.meta.url));
@@ -182,8 +183,73 @@ const notch = [
 ];
 assert(problem(room('lab', 1, 1, 9, 8), notch, []));
 assert(!problem(room('lab', 1, 1, 3, 8), notch, []));
+{
+  // The notch is outside the building even when both ends of a drag are inside.
+  assert.equal(drawingStart(6, 8, notch), undefined);
+  assert.equal(drawingStart(-0.1, 4, notch), undefined);
+  assert.deepEqual(drawingStart(0, 4, notch), [0, 4]);
+  assert.deepEqual(drawInside('lab', [1, 8], 11, 16, notch), room('lab', 1, 8, 4, 4));
+  assert.deepEqual(drawInside('hall', [11, 11], 0, 8, notch), room('hall', 7, 8, 4, 3));
+  assert.deepEqual(drawInside('wall', [12, 9], 12, 16, notch), room('wall', 11.8, 9, 0.2, 3));
+  assert.deepEqual(drawInside('wall', [6, 5], 6, 11, notch), room('wall', 6, 5, 0.2, 1));
+  assert.deepEqual(tapInside('lab', [0, 0], notch), room('lab', 0, 0, 4, 3));
+  const base = room('lab', 1, 7, 2, 2);
+  assert.deepEqual(limitEdit(base, 8, 2, notch), room('lab', 3, 9, 2, 2));
+  assert.deepEqual(limitEdit(base, -20, 20, notch), room('lab', 0, 10, 2, 2));
+  const se = { right: true, bottom: true };
+  assert.deepEqual(limitEdit(base, 25, 25, notch, se), room('lab', 1, 7, 4, 5));
+  assert.deepEqual(limitEdit(base, -25, -25, notch, se), room('lab', 1, 7, 1, 1));
+  assert.deepEqual(
+    limitEdit(base, -25, -25, notch, { right: false, bottom: false }),
+    room('lab', 0, 0, 3, 9)
+  );
+  assert.deepEqual(base, room('lab', 1, 7, 2, 2));
+  const slant = [
+    [0, 0],
+    [12, 0],
+    [6, 12],
+    [0, 12],
+  ];
+  assert.deepEqual(limitEdit(base, 40, 0, slant), room('lab', 5.5, 7, 2, 2));
+  for (const p of buildings) {
+    const { poly, w, h } = frameOf(p);
+    let checked = 0;
+    for (const [x, y] of poly) {
+      const start = drawingStart(x, y, poly);
+      if (!start) continue;
+      const r = tapInside('classroom', start, poly);
+      if (!r) continue;
+      for (const dx of [w, -w])
+        for (const dy of [h, -h]) {
+          const moved = limitEdit(r, dx, dy, poly);
+          const resized = limitEdit(r, dx, dy, poly, { right: dx > 0, bottom: dy > 0 });
+          for (const out of [r, moved, resized]) assert.equal(problem(out, poly, []), '', p.name);
+          checked++;
+        }
+    }
+    assert(checked, p.name);
+  }
+  console.log('Drawing, moving, wall thickness and resizing inside all building outlines OK');
+}
 assert.equal(searchIndoor(science, '자연학관305호').level, '3F');
 const preview = makeInterior(science, demo);
 assert(preview.children.some((part) => part.isInstancedMesh && part.count > 50));
 disposeInterior(preview);
+{
+  const narrow = room('classroom', 0, 0, 1, 4, '', '강의실', 'left');
+  const model = makeInterior(science, { rooms: [narrow] });
+  const mesh = model.children.find((o) => o.isInstancedMesh);
+  for (let i = 0; i < mesh.count; i++) {
+    const m = mesh.instanceMatrix.array.subarray(i * 16, i * 16 + 16);
+    for (const [axis, extent] of [
+      [0, narrow.w],
+      [2, narrow.h],
+    ]) {
+      const center = m[12 + axis],
+        half = m[axis * 5] / 2;
+      assert(center - half >= -1e-6 && center + half <= extent + 1e-6);
+    }
+  }
+  disposeInterior(model);
+}
 console.log('Indoor example, validation, geometry and room search OK');

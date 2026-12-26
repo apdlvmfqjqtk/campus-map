@@ -17,9 +17,6 @@ export function makeInterior(p, plan, selected = -1, inCampus = false) {
   const group = new T.Group(),
     frame = frameOf(p);
   const boxes = [];
-  function box(color, x, y, z, w, h, d) {
-    if (w > 0 && d > 0) boxes.push({ color, x, y, z, w, h, d });
-  }
   const shape = new T.Shape(frame.poly.map(([x, y]) => new T.Vector2(x, -y)));
   const base = new T.Mesh(
     new T.ExtrudeGeometry(shape, { depth: 0.38, bevelEnabled: false }),
@@ -30,6 +27,24 @@ export function makeInterior(p, plan, selected = -1, inCampus = false) {
   base.receiveShadow = !inCampus;
   group.add(base);
   plan.rooms.forEach((r, index) => {
+    // Wall caps and fittings have thickness. Keep their outer faces inside the room.
+    function box(color, x, y, z, w, h, d) {
+      const left = Math.max(r.x, x - w / 2),
+        right = Math.min(r.x + r.w, x + w / 2);
+      const top = Math.max(r.y, z - d / 2),
+        bottom = Math.min(r.y + r.h, z + d / 2);
+      if (right > left && bottom > top) {
+        boxes.push({
+          color,
+          x: (left + right) / 2,
+          y,
+          z: (top + bottom) / 2,
+          w: right - left,
+          h,
+          d: bottom - top,
+        });
+      }
+    }
     const { x, y: z, w, h: d, kind } = r,
       cx = x + w / 2,
       cz = z + d / 2;
