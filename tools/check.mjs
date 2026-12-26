@@ -92,24 +92,45 @@ console.log(sourceRoads.length, 'original segments,', walkIds.size, 'numbered wa
     asphalt.some(({ points, width }) => points.some((b, i) =>
       i && distance(p, closest(p, points[i - 1], b)) <= width / 2))
   );
+  const reached = new Set();
   for (const corridor of [
+    // Dormitories
     [[-6, -85], [7, -84], [15.5, -83], [22, -80.4], [38, -79], [52, -77], [61, -73], [69, -73]],
     [[2.8, -76.4], [2.2, -82.5], [7, -85], [7, -88]],
     [[49.4, -91], [69, -91]],
     [[58, -98], [58, -83], [54, -77], [58.4, -73]],
-    [[-77, 46], [-60, 46.4], [-50, 46.2], [-49, 60]],
+    // West gate, gym, ROTC, track and Bio Center
+    [[-131, 63.5], [-121, 66], [-104, 70], [-104, 76.7], [-109, 79.9]],
+    [[-106, 81.5], [-100, 88.5], [-98.6, 96], [-98.5, 104.35]],
+    [[-91, -4.5], [-75, -8], [-77.6, 9], [-79, 15], [-78.5, 31]],
+    [[-104, -48], [-90.5, -46.1], [-87.2, -60.5], [-92, -59.5], [-99.4, -61.4]],
+    // Natural Sciences, Business and the south approach
+    [[-62, 8.9], [-59, 14.5], [-15, 13], [-15, 7]],
+    [[-78, 46], [-60, 46.4], [-50, 46.2], [-49, 60], [-40, 60], [-39.5, 63.4]],
+    [[-35, 28], [-35, 33.2], [-21, 32.7], [-15.5, 28.5], [0, 29]],
+    [[-16.5, 57.8], [-16, 64], [-20.6, 69], [-20, 88], [8, 88], [12.5, 85.5]],
+    [[48, 63.3], [50, 66], [60.5, 58], [83, 47.5], [97.2, 41.8], [98.3, 38.5]],
+    // Plaza and Student Centre
+    [[-6.8, -10.5], [6, -10.5], [6.5, 9], [9, 13], [9.5, 24]],
+    [[-3, 13.25], [32, 12.1], [65.8, 11.25]],
     [[31, 33], [36.8, 41.5], [54, 41]],
+    // East Gate, Engineering and the pitches
     [[66, 10], [77, 8], [96, 8]],
+    [[110.2, 5], [117, 2], [126, 2], [128, 6]],
+    [[117, 2], [116.7, -14], [118, -18.5], [127.8, -34.25]],
+    [[63, -59], [63, -47.5], [82, -48], [89, -48], [92, -50.85], [93, -44.3], [104, -44.3]],
   ]) {
     for (let i = 1; i < corridor.length; i++) {
       const a = corridor[i - 1], b = corridor[i], steps = Math.ceil(distance(a, b) * 5);
       for (let j = 0; j <= steps; j++) {
         const p = between(a, b, j / steps);
         assert(paved(p), 'Break in asphalt at ' + p);
+        for (const lot of ns.parking) if (inside(p, lot.outline)) reached.add(lot.name);
       }
     }
   }
-  console.log('Continuous Glocal forecourts and unobstructed planted islands OK');
+  for (const lot of ns.parking) assert(reached.has(lot.name), 'Missing paved access test for ' + lot.name);
+  console.log('Asphalt continuity at all', reached.size, 'Glocal lots and clear approaches OK');
   assert.equal(parkingArea(rect(0, 0, 10, 20, 0.3), 2), 800);
   for (const lot of ns.parking) {
     const others = islands.concat(ns.parking.filter((other) => other !== lot));

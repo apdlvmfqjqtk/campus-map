@@ -96,6 +96,19 @@ export function terrain(campus, links, flat = false, spaces = parkingSpaces(camp
     ctx.fillStyle = c;
     ctx.fillRect(x - w / 2, z - d / 2, w, d);
   }
+  // Painted clearance zones at the ends of bays, following the local kerb.
+  function hatch(x, z, w, d, angle) {
+    ctx.save();
+    ctx.translate(x, z);
+    ctx.rotate(angle);
+    const ink = '#f3f2e3';
+    const boundary = rect(0, 0, w, d);
+    line(boundary, ink, 0.12, true);
+    ctx.clip();
+    for (let i = -(w + d) / 2; i < w / 2; i += 0.9)
+      line([[i, d / 2], [i + d, -d / 2]], ink, 0.12);
+    ctx.restore();
+  }
   function stadium() {
     const loop = (r, color, w) => {
       ctx.beginPath();
@@ -233,6 +246,11 @@ export function terrain(campus, links, flat = false, spaces = parkingSpaces(camp
     fill(rect(...center, 1, 2.1, angle), '#6f818c');
   }
   if (campus.key === 'ns') {
+    // Humanities road shoulder, Student Centre north and inner Engineering court.
+    hatch(-70.9, 92.28, 10.6, 1.65, -0.04);
+    hatch(26.4, 9.09, 12.8, 2.08, -0.036);
+    hatch(79.52, 7.36, 1.52, 4.8, -0.046);
+    hatch(96.91, 6.43, 1.5, 4.8, -0.046);
     // Stop bar and short edge marking in front of Hyeonam.
     line([[76.7, -73.23], [76.8, -68.92]], '#fbf9ed', 0.68);
     line([[64.8, -72.7], [64.9, -72.05], [82.2, -72.56]], '#f5f4e5', 0.16);
@@ -240,6 +258,7 @@ export function terrain(campus, links, flat = false, spaces = parkingSpaces(camp
   const crossings =
     campus.key === 'ns'
       ? [
+          [-119.2, 71.15, -0.89], [-109.8, 79.12, -0.84],
           [-77.55, 12.3, -0.04], [-76.5, 37.3, -0.04], [-74, 9, 1.55],
           [-54, 8.65, 1.53], [-25, 7.37, 1.53], [-16, 6.9, 1.51],
           [-34.6, 63.55, 1.56], [-60, 89.3, 1.54], [-30, 88.3, 1.54],
@@ -382,11 +401,36 @@ export function terrain(campus, links, flat = false, spaces = parkingSpaces(camp
       [72.6, -75.48, 0.78], [74.7, -75.5, 0.9], [76.8, -75.56, 0.75],
       [78.9, -75.59, 0.9], [81, -75.63, 0.83],
     ];
+    // These six stone-edged planters are already drawn on the library plaza.
+    for (const x of [12, 26]) for (const z of [-7, -1, 4]) plantings.push([x, z, 1.22]);
     for (const [x, z, r] of plantings) {
       if (links.every(([a, b]) => distance([x, z], closest([x, z], a, b)) > r + 0.65))
         tree(x, z, r, true, true);
     }
     for (let z = -95; z < -85; z += 2.6) tree(20.25, z, 1.62, true);
+    // Shade along the edges only. The grass test leaves all driveways open.
+    const borders = [
+      [-66.2, 82.35, -28.5, 81.25, 11, 1.32],
+      [-16.1, 78.65, 5.8, 77.7, 7, 1.52],
+      [-71.9, 17.2, -71.15, 40.4, 7, 1.03],
+      [-43.4, 46.75, -20.9, 45.05, 7, 1.16],
+      [-57.3, 56.15, -56.75, 65.65, 4, 1.25],
+      [-47.7, 11.25, -22.95, 10.27, 10, 0.72],
+      [-59.3, 4.86, -13.2, 2.95, 13, 1.12],
+      [-98.35, 64.8, -80.4, 59.15, 6, 1.18],
+      [-108.7, -44.2, -92.3, -41.45, 6, 1.12],
+      [-93.35, -17.3, -87.7, -39.6, 7, 1.42],
+      [18.05, 34.7, 26.7, 34.1, 4, 1.17],
+      [43.5, 48.5, 55.1, 48.4, 4, 1.21],
+      [44.6, 3.05, 59.25, 2.4, 5, 1.02],
+      [68.55, -25.85, 104.4, -28.1, 11, 1.36],
+      [71.9, 0.4, 97.5, -1.05, 8, 1.25],
+      [124.3, -14.1, 118.75, -0.85, 5, 1.33],
+      [81.5, 26.4, 102.8, 24.9, 7, 1.16],
+    ];
+    for (const [x, z, u, v, n, r] of borders) {
+      for (let i = 0; i < n; i++) tree(...between([x, z], [u, v], i / (n - 1)), r, true);
+    }
   }
   for (const { width, points } of roads) {
     if (width < 3) continue;
@@ -425,6 +469,10 @@ export function terrain(campus, links, flat = false, spaces = parkingSpaces(camp
           [-6, -77, 9, 5],
           [22, -67, 30, 7],
           [21, -90, 3, 9],
+          [-101, -27, 6, 18],
+          [-99, 10, 23, 8],
+          [-126, -32, 9, 28],
+          [67, 39, 8, 7],
         ]
       : [
           [50, -115, 90, 29],
