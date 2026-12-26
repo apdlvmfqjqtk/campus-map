@@ -81,7 +81,7 @@ export function forecourts(campus, links, spaces) {
   border([8.1, -88.6], [17.7, -88.82], 13, 0.56, 0.91);
   border([-0.3, -88.39], [4.12, -88.53], 6, 0.64, 1.02);
   place('leaf', -1.96, -87.46, 2.53, 6.82);
-  place('pine', -5.47, -84.13, 1.69, 2.68);
+  place('pine', -5.87, -83.91, 1.69, 2.68);
   border([-6.46, -84.1], [-8.71, -80.1], 7, 0.71, 1.19);
 
   // Dorm court, ROTC, gym and the curved Bio Center verge.

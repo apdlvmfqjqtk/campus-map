@@ -43,8 +43,8 @@ function asphaltPattern(ctx, scale, glocal) {
   for (let i = 0; i < pixels.data.length; i += 4) {
     const n = Math.round((rng() + rng() - 1) * 8);
     pixels.data[i] = (glocal ? 116 : 145) + n;
-    pixels.data[i + 1] = (glocal ? 122 : 158) + n;
-    pixels.data[i + 2] = (glocal ? 126 : 161) + n;
+    pixels.data[i + 1] = (glocal ? 129 : 158) + n;
+    pixels.data[i + 2] = (glocal ? 132 : 161) + n;
     pixels.data[i + 3] = 255;
   }
   surface.putImageData(pixels, 0, 0);
@@ -450,8 +450,11 @@ export function terrain(campus, links, flat = false, spaces = parkingSpaces(camp
     ];
     for (const [x, z, r, kind] of beds3D) {
       disk(x, z, kind === 'bush' ? r : Math.min(0.49, r * 0.6), '#625747');
-      disk(x, z, r * 0.84, '#21462231');
-      if (flat) disk(x, z, r, kind === 'pine' ? '#467357' : kind === 'spire' ? '#93ab4b' : '#71974e');
+      // A crown can overhang the street in 3D. Keep its painted footprint
+      // inside the planting strip so the drive is readable from above.
+      const radius = clear(x, z, r) ? r : Math.min(0.55, r);
+      disk(x, z, radius * 0.84, '#21462231');
+      if (flat) disk(x, z, radius, kind === 'pine' ? '#467357' : kind === 'spire' ? '#93ab4b' : '#71974e');
     }
     for (const [x, z, r] of plantings) {
       if (links.every(([a, b]) => distance([x, z], closest([x, z], a, b)) > r + 0.65))
