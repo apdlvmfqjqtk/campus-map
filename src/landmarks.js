@@ -16,7 +16,7 @@ export const frontViews = {
   c2: [-51, 70.6, 3.07, 0.42, 28],
   c3: [-36, 26.7, 0.16, 0.45, 35],
   c4: [35.2, 19.2, 3.29, 0.45, 36],
-  c5: [83, -6.5, -0.05, 0.48, 33],
+  c5: [100.5, 4, -1.64, 0.43, 34],
   c6: [86, -33, 0.2, 0.62, 37],
   c7: [38, -6.5, -1.29, 0.42, 27],
   c8: [44.6, -37.7, 0.14, 0.56, 28],
@@ -25,7 +25,7 @@ export const frontViews = {
   c11: [7, -90, 0.15, 0.42, 24],
   c12: [-8, -88, 0.98, 0.47, 26],
   c13: [-75, -13.3, -0.48, 0.36, 42],
-  c14: [-99, -62, -0.1, 0.43, 22],
+  c14: [-97.7, -67, 0.88, 0.44, 23],
   c24: [-98, 106, 3.35, 0.44, 36],
   c28: [38, -85.4, 0.22, 0.56, 30],
 };
@@ -87,11 +87,11 @@ function arch(f, col, x, bottom, z, width, height) {
     f.face(col, [x, y, z + 0.045], rim((i * Math.PI) / 12), rim(((i + 1) * Math.PI) / 12));
 }
 
-function gable(f, x, y, z, width, depth, rise) {
+function gable(f, x, y, z, width, depth, rise, wall = ivory) {
   const half = width / 2;
   for (const sign of [-1, 1]) {
     const end = z + (sign * depth) / 2;
-    f.face(ivory, [x - half, y, end], [x + half, y, end], [x, y + rise, end]);
+    f.face(wall, [x - half, y, end], [x + half, y, end], [x, y + rise, end]);
     const A = [x + sign * (half + 0.32), y - 0.06, z - depth / 2 - 0.3],
       B = [A[0], A[1], z + depth / 2 + 0.3];
     const C = [x, y + rise + 0.21, B[2]],
@@ -147,12 +147,24 @@ function library(parts, h) {
     f.box(ivory, side * 11.5, h - 4.75, 0.29, 12.6, 0.24, 0.62);
     f.box(ivory, side * 5.2, h / 2, 0.88, 0.39, h + 0.63, 0.84);
   }
+  // Stone belt courses, quoins and recessed voussoirs on the upper storeys.
+  for (const side of [-1, 1]) {
+    for (const y of [2.68, 4.85, 6.93, 8.98, h - 0.05])
+      f.box('#d0c6b8', side * 11.52, y, 0.29, 12.5, 0.13, 0.46);
+    for (let j = 0; j < 21; j++)
+      f.box(j % 2 ? '#e2dbcf' : '#cec7bc', side * 17.58, 0.33 + 0.645 * j, 0.23,
+        j % 2 ? 0.43 : 0.66, 0.62, 0.6);
+    for (let i = 0; i < 6; i++)
+      f.box('#dccfbb', side * (6.32 + i * 2.06), h - 0.68, 0.46, 0.27, 0.45, 0.22);
+  }
+  for (let j = 0; j < 5; j++) f.box('#dad2c6', 0, 3.12 + 2.03 * j, 1.21, 10.3, 0.092, 0.24);
   // Wide entrance with a vaulted opening.
   f.box(stone, 0, 0.17, 1.9, 10, 0.34, 4.5);
   f.box(ivory, 0, 1.74, 2.49, 9.5, 3.05, 2.95);
   arch(f, dark, 0, 0.34, 3.99, 8.2, 2.81);
   f.box(glass, 0, 1.17, 4.07, 6.32, 1.65, 0.11);
   for (let i = -3; i <= 3; i++) f.box(stone, i, 1.17, 4.15, 0.072, 1.66, 0.06);
+  doors(f, 5.93, 0.36, 4.18, 8);
   for (const i of [-1, 1]) f.post(ivory, i * 4.46, 1.78, 4, 0.23, 2.95);
   f.box(trim, 0, 3.28, 2.42, 9.94, 0.31, 3.32);
   f.box(stone, 0, 3.35, 3.94, 9.84, 0.73, 0.47);
@@ -168,20 +180,25 @@ function concert(parts, h) {
   // The auditorium under the red pitched roof and the tall fly tower to its east.
   roof.box(ivory, -2.34, h + 0.54, -7.7, 14.3, 1.35, 11.62);
   gable(roof, -2.34, h + 1.17, -7.7, 14.35, 11.74, 2.16);
-  roof.box('#e0dad2', 7.23, h / 2 + 0.84, -8.15, 5.02, h + 1.68, 13.5);
-  roof.box(ivory, 7.23, h + 1.76, -8.15, 5.17, 0.27, 13.7);
+  roof.box('#e0dad2', 7.23, h / 2 + 1.82, -8.15, 5.02, h + 3.64, 13.5);
+  roof.box(ivory, 7.23, h + 3.71, -8.15, 5.26, 0.28, 13.8);
   // The curved foyer faces the library plaza on the short west side.
   const f = frame(parts, 37.94, -6.5, Math.PI / 2 - 0.067);
   for (const side of [-1, 1]) {
-    f.box(stone, side * 6.84, h / 2, 0.18, 2.08, h, 0.7);
-    f.box(glass, side * 6.84, h * 0.47, 0.6, 1.05, h * 0.73, 0.16);
-    f.box('#417589', side * 7.86, h * 0.47, -10.1, 0.2, h * 0.76, 20);
-    for (let j = 0; j < 8; j++) f.box(ivory, side * 7.98, h * 0.46, -1.32 - j * 2.5, 0.27, h * 0.9, 1.7);
+    f.box(stone, side * 6.84, h / 2, 0.37, 2.08, h, 1.04);
+    f.box('#d2cbc2', side * 6.84, h + 0.05, 0.47, 2.29, 0.28, 1.23);
+    glazing(f, side * 6.84, h * 0.48, 0.92, 1.33, h * 0.74, 2, 6);
+    f.box('#25404a', side * 7.86, h * 0.47, -10.1, 0.2, h * 0.76, 20);
+    for (let j = 0; j < 8; j++)
+      f.box('#d7d2c7', side * 7.98, h * 0.46, -1.32 - j * 2.5, 0.27, h * 0.9, 1.24);
+    for (let j = 1; j <= 6; j++)
+      f.box('#1d3039', side * 8, 1.12 * j, -10, 0.12, 0.06, 19.85);
     f.box('#396681', side * 8, h * 0.52, -2.48, 0.26, h * 0.94, 0.76);
   }
   f.box(glass, 0, 1.52, 0.18, 10.5, 3.02, 0.85);
   for (let i = -4; i <= 4; i++) f.box(trim, i * 1.14, 1.45, 0.63, 0.09, 2.87, 0.14);
-  for (let i = 0; i < 5; i++) f.box(stone, 0, 0.08 + i * 0.13, 2.9 - i * 0.29, 15, 0.16, 0.47);
+  const base = stairs(f, 12.74, 6, 1.82, stone);
+  doors(f, 8.89, base, 0.75, 10, 2.03);
   for (const side of [-1, 1]) f.post(ivory, side * 4.19, 1.65, 1.46, 0.34, 3);
   for (const [col, y, dy, rise] of [
     [stone, 2.98, 0.3, 2.21],
@@ -213,10 +230,18 @@ function assemblyHall(parts, h) {
   f.sign('STUDENT UNION', -14.2, h - 0.75, 0.28, 3.61, 0.32, ivory);
   for (const s of [-1, 1]) f.post('#8d6658', 3.3 * s, 1.12, 3.51, 0.14, 2.14);
   const north = frame(parts, 35.2, 19.23, Math.PI - 0.083);
-  glazing(north, 0, h / 2, 0.19, 4.1, h, 5, 10);
-  porch(north, 7.6, '건양회관', { depth: 1.64, steps: 2, fascia: '#443d40', ink: '#ffedca' });
+  glazing(north, 0, h * 0.49, 0.19, 4.65, h * 0.91, 7, 12);
+  for (const i of [-1, 1]) {
+    north.box('#72403b', 2.54 * i, h / 2, 0.3, 0.43, h, 0.73);
+    hedge(north, i * 4.72, 2.45, 2.38, 0.65);
+    planting(north, i * 5.2, 2.12, 1.81);
+  }
+  porch(north, 6.46, '건양회관', {
+    depth: 2.32, stairWidth: 6.18, steps: 8, fascia: '#222027', ink: '#edc161',
+    pier: '#b2aba1', wall: '#783a31', round: true, recess: 0.53,
+  });
   for (const [x, z] of [[18.4, 20.55], [29.4, 19.7], [41.4, 18.63]])
-    stairTower(parts, x, z, h, 5, 1.38);
+    stairTower(parts, x, z, h, 5, 1.48, '#713e3b');
   parts.cylinder('#726b66', 18.4, h + 2.28, 20.55, 0.05, 3.2);
   // The round wing steps back twice below the main roof.
   const wing = frame(parts, 45.68, 31.45, -0.085);
@@ -274,13 +299,22 @@ function sportsHall(parts, h) {
       );
     f.box(ivory, (a + b) / 2, (top(a) + top(b)) / 2 - 0.1, 1, 1.29, 0.41, 0.22);
   }
-  f.box('#296786', 0, h / 2, 0.45, 28.5, h, 0.94);
-  for (let i = -14; i <= 14; i++) f.box('#85bacb', i, h * 0.51, 0.96, 0.064, h, 0.1);
-  for (let i = 1; i <= 5; i++) f.box('#488aa6', 0, (i * h) / 5, 0.98, 28.32, 0.08, 0.1);
+  f.box('#39888b', 0, h / 2, 0.45, 28.5, h, 0.94);
+  for (let i = -13; i < 14; i++) {
+    const panel = ['#448b8c', '#5b9d98', '#40868a', '#578f91'][(i + 13) % 4];
+    f.box(panel, i + 0.5, h / 2, 0.934, 0.95, h - 0.38, 0.02);
+  }
+  for (let i = -14; i <= 14; i++) f.box('#92bfb9', i, h * 0.51, 0.96, 0.064, h, 0.1);
+  for (let i = 1; i <= 9; i++) f.box('#35696a', 0, (i * h) / 9, 0.98, 28.32, 0.08, 0.1);
   f.box(dark, 1.7, 1.47, 1.08, 7, 2.84, 0.35);
-  f.box('#b2d2dc', 1.7, 2.97, 1.69, 8.4, 0.19, 2.5);
+  const doorway = frame(parts, -73.25, -12.89, 0.244);
+  doors(doorway, 6.68, 0.08, 1.35, 8, 2.34);
+  f.box('#789895', 1.7, 2.97, 1.95, 8.4, 0.098, 2.81);
+  for (const i of [-4,-2,0,2,4]) incline(f, '#687e80', 1.7 + i, 1.03, 3.3, 0.052, 3.98, 3.1, 0.07);
+  for (let j = 0; j < 6; j++)
+    f.box('#c4d3ca', 1.7, 3.04, 1.12 + j * 0.45, 8.53, 0.06, 0.048);
   f.sign('GYMNASIUM', -8.12, h - 1.05, 1.08, 8.86, 1.25, '#fffdf7');
-  for (let i = -4; i <= 4; i++) f.box(ivory, 1.7 + i, 3.09, 1.94, 0.09, 0.11, 2.17);
+  for (let i = -4; i <= 4; i++) f.box(ivory, 1.7 + i, 3.09, 2.18, 0.07, 0.09, 2.34);
   for (const s of [-1, 1]) f.post(stone, 1.7 + s * 3.9, 1.45, 2.69, 0.092, 2.9);
   for (let i = -2; i <= 2; i++) f.box('#bfd0d2', 1.7 + i * 1.33, 1.53, 1.28, 0.09, 2.72, 0.09);
   for (const s of [-1, 1]) {
@@ -302,7 +336,8 @@ function stairTower(parts, x, z, h, n, r = 2.03, wall = brick) {
   f.post(wall, 0, h / 2 + 0.32, 0, r, h + 0.67);
   for (let i = 1; i < n; i++) {
     const y = (i * h) / n;
-    f.post('#365769', 0, y, 0, r + 0.04, 1.08);
+    f.post('#385161', 0, y, 0, r + 0.04, 1.08);
+    f.post('#292b30', 0, y - 0.23, 0, r + 0.072, 0.043);
     for (const dy of [-0.54, 0.54]) f.post('#b3a69c', 0, y + dy, 0, r + 0.09, 0.07);
     for (let j = 0; j < 16; j++) {
       const a = j * Math.PI / 8;
@@ -357,25 +392,79 @@ function dormPanel(f, x, w, levels, color, diagonal = false) {
   }
 }
 
-function porch(f, w, name, { steps = 3, depth = 2.1, fascia = ivory, pier = '#864c40', ink = '#bc8836' } = {}) {
-  const rise = steps * 0.096, top = 1.94 + rise, door = Math.min(5.4, w * 0.69);
-  for (let i = 0; i < steps; i++) {
-    const d = depth + (steps - i) * 0.24;
-    f.box(i % 2 ? '#d5cec1' : '#e1dacf', 0, i * 0.096 + 0.048, d / 2, w + 0.18, 0.096, d);
-    for (const s of [-1, 1]) f.box('#a7a097', s * w * 0.5, 0.15 + 0.096 * i, d - 0.12, 0.24, 0.3, 0.25);
+// A low granite coping follows the stair slope continuously between landings.
+function incline(f, color, x, near, far, w, y1, y2, thickness) {
+  const a = [x - w / 2, y1, near], b = [x + w / 2, y1, near];
+  const c = [x + w / 2, y2, far], d = [x - w / 2, y2, far];
+  const lower = ([u, y, v]) => [u, Math.max(0, y - thickness), v];
+  f.face(color, a, b, c, a, c, d);
+  for (const [p, q] of [[a,b], [b,c], [c,d], [d,a]])
+    f.face(color, p, q, lower(q), p, lower(q), lower(p));
+}
+
+function stairs(f, width, count, landing, side = '#805144', parapet = 0.26) {
+  const run = 0.205, rise = count * 0.088, end = landing + count * run;
+  f.box('#c7beb0', 0, rise / 2, landing / 2, width, rise, landing);
+  for (let i = 0; i < count; i++) {
+    const y = (count - i) * 0.088, z = landing + (i + 0.5) * run;
+    f.box('#bdb4aa', 0, y / 2, z, width, y, run);
+    f.box('#e4ddce', 0, y - 0.014, z + 0.01, width, 0.028, run + 0.014);
   }
-  f.box('#312f31', 0, top / 2, 0.27, door + 0.35, top, 0.78);
-  glazing(f, 0, rise + 0.82, 0.69, door, 1.63, 6, 1);
-  for (let j = -3; j <= 3; j++) f.box('#c7cbca', j * door / 6, rise + 0.8, 0.81, 0.047, 1.61, 0.05);
   for (const s of [-1, 1]) {
-    f.box('#ede3ca', s * 0.09, rise + 0.74, 0.85, 0.052, 0.53, 0.05);
-    f.box(pier, s * w * 0.354, top / 2, depth - 0.42, 0.49, top, 0.49);
-    f.box(stone, s * w * 0.354, rise + 0.1, depth - 0.42, 0.56, 0.22, 0.56);
+    const x = s * (width / 2 + 0.115);
+    incline(f, side, x, landing, end, 0.26, rise + parapet, parapet, 2);
+    incline(f, stone, x, landing, end, 0.31, rise + parapet + 0.045, parapet + 0.045, 0.061);
+    f.box(side, x, (rise + parapet) / 2, landing / 2, 0.26, rise + parapet, landing);
+    f.box(stone, x, rise + parapet, landing / 2, 0.31, 0.09, landing);
   }
-  f.box('#554c49', 0, top - 0.27, depth / 2, w - 0.09, 0.1, depth);
-  f.box(fascia, 0, top + 0.04, depth / 2, w, 0.55, depth + 0.1);
-  f.box('#b8b4aa', 0, top + 0.34, depth / 2, w + 0.08, 0.07, depth + 0.16);
-  if (name) f.sign(name, 0, top + 0.04, depth + 0.074, Math.min(w * 0.74, name.length * 0.96), 0.58, ink);
+  return rise;
+}
+
+function doors(f, width, base, z, count = 6, height = 1.53) {
+  f.box('#24272b', 0, base + height / 2, z, width + 0.08, height, 0.09);
+  const pitch = width / count;
+  for (let i = 0; i < count; i++) {
+    const x = (i + 0.5) * pitch - width / 2;
+    f.box(i % 3 ? '#243742' : '#304852', x, base + height / 2, z + 0.05, pitch - 0.025, height - 0.065, 0.04);
+    f.box('#687070', x - pitch / 2, base + height / 2, z + 0.085, 0.028, height, 0.03);
+    if (i > 0 && i < count - 1)
+      f.box('#c5b8a3', x + pitch * (i % 2 ? 0.38 : -0.38), base + 0.55, z + 0.11, 0.023, 0.34, 0.038);
+  }
+  for (const y of [0.08, 0.55, height - 0.38])
+    f.box('#93948e', 0, base + y, z + 0.078, width, 0.028, 0.034);
+}
+
+function porch(f, w, name, {
+  steps = 3, depth = 2.1, stairWidth = w, fascia = ivory, pier = '#78463b',
+  ink = '#88612c', english, wall = pier, parapet, recess = 0.3, round = false,
+} = {}) {
+  const rise = stairs(f, stairWidth, steps, depth, wall, parapet);
+  const top = 1.83 + rise, doorWidth = Math.min(5.6, w * 0.7);
+  // Recessed vestibule, dark transom, glass doors and a coffered soffit.
+  f.box('#2c2626', 0, rise + 0.78, recess - 0.16, w * 0.86, 1.56, 0.31);
+  doors(f, doorWidth, rise, recess + 0.025);
+  for (const s of [-1, 1]) {
+    const x = s * w * (w > 8 ? 0.24 : 0.38);
+    if (round) f.post(pier, x, rise + 0.8, depth - 0.43, 0.22, 1.6);
+    else f.box(pier, x, rise + 0.8, depth - 0.43, 0.37, 1.6, 0.43);
+    f.box('#928b83', x, rise + 0.08, depth - 0.43, 0.43, 0.17, 0.48);
+  }
+  f.box('#655e56', 0, top - 0.29, depth / 2, w - 0.09, 0.08, depth);
+  for (let i = -4; i <= 4; i++)
+    f.box('#a49d91', i * w / 10, top - 0.35, depth / 2, 0.062, 0.06, depth);
+  for (let i = 1; i < 4; i++)
+    f.box('#a49d91', 0, top - 0.35, depth * i / 4, w - 0.08, 0.06, 0.055);
+  f.box(fascia, 0, top + 0.04, depth / 2, w, 0.62, depth + 0.1);
+  f.box('#a6a098', 0, top + 0.37, depth / 2, w + 0.06, 0.05, depth + 0.15);
+  if (name) f.sign(name, 0, top + 0.04, depth + 0.074, Math.min(w * 0.68, name.length * 0.91), 0.55, ink);
+  if (english) f.sign(english, w * 0.33, top - 0.074, depth + 0.077, w * 0.21, 0.155, '#403936');
+}
+
+function hedge(f, x, z, width, height) {
+  f.box('#745140', x, 0.12, z, width, 0.24, 0.96);
+  const n = Math.ceil(width / 0.7);
+  for (let j = 0; j < n; j++)
+    f.shrub(j % 2 ? '#537434' : '#436536', x - width / 2 + width * (j + 0.5) / n, 0.34, z, 0.57, height);
 }
 
 export function landmark(p, parts, h) {
@@ -393,11 +482,18 @@ export function landmark(p, parts, h) {
       stairTower(parts, -8.26, 51.66, h, 4);
       const f = frame(parts, -26, 56.08, -0.066);
       const front = frame(parts, -16.5, 55.4, -0.066);
-      porch(front, 10.4, '경상학관', { steps: 6, depth: 2.66 });
-      for (const i of [-1, 0, 1]) front.post('#bebcb7', 1.24 * i, 4.21, 2, 0.036, 2.7);
+      porch(front, 10.4, '경상학관', { steps: 7, depth: 3.04, stairWidth: 9.4, english: 'Business Hall' });
+      for (const i of [-1, 0, 1]) front.post('#bebcb7', 1.32 * i, 3.97, 2.28, 0.033, 2.41);
       for (const i of [-9.1, -6.6, 6.52]) planting(front, i, 1.35, 1.26);
-      f.box('#80483f', 15.1, h * 0.5, 0.04, 1.83, h, 0.2);
-      f.sign('건양대학교', 15.1, h * 0.58, 0.18, 1.12, h * 0.79, '#fff9ed');
+      // Vertical school lettering sits beyond the east edge of the portico.
+      f.box('#784942', 16.17, h * 0.5, 0.06, 1.61, h, 0.23);
+      f.sign('건양대학교', 16.17, h * 0.63, 0.38, 0.96, h * 0.71, '#fff9ed');
+      for (const s of [-1, 1]) {
+        hedge(front, s * 7.11, 2.16, 3.6, 0.58);
+        for (let i = 0; i < 10; i++)
+          front.shrub(i % 2 ? '#3f632f' : '#567743', 6.68 + s * 0.73, 0.38 + 0.72 * i,
+            0.16, 0.19 + (i % 3) * 0.045, 0.55);
+      }
       roofAccess(f, 12, -3.5, h);
       roofAccess(f, -9, -3.6, h);
       return;
@@ -405,15 +501,21 @@ export function landmark(p, parts, h) {
     case 'c2': {
       stairTower(parts, -61.73, 59.21, h, 5, 2.03, '#794940');
       stairTower(parts, -43.4, 70.6, h, 5, 2.03, '#794940');
-      porch(frame(parts, -51.5, 70.62, Math.PI - 0.025), 9.2, '인문학관', { steps: 7, depth: 2.32, pier: '#73453d' });
+      const north = frame(parts, -51.5, 70.62, Math.PI - 0.025);
+      porch(north, 8.5, '인문학관', {
+        steps: 10, stairWidth: 9.4, depth: 2.57, pier: '#73453d', english: 'Humanities Hall',
+      });
+      for (const side of [-1, 1]) hedge(north, 6.78 * side, 2.93, 3.08, 0.52);
       const f = frame(parts, -43.45, 78.34, -0.024);
-      planting(frame(parts, -51.5, 70.62, Math.PI - 0.025), 5.6, 1.31, 1.16);
+      planting(north, 5.6, 1.31, 1.16);
       roofAccess(f, -21, -8, h);
       roofAccess(f, 7, -4, h);
       return;
     }
     case 'c3': {
-      porch(frame(parts, -35, 26.72, -0.031), 10.8, '자연학관', { steps: 6, depth: 2.51 });
+      const main = frame(parts, -35, 26.72, -0.031);
+      porch(main, 10.3, '자연학관', { steps: 5, depth: 2.84, stairWidth: 9.52, english: 'Natural Science Hall' });
+      for (const side of [-1, 1]) hedge(main, side * 6.58, 2.21, 2.83, 0.57);
       porch(frame(parts, -57.1, 27.33, -0.031), 5.47);
       const f = frame(parts, -45, 26.98, -0.031);
       for (const i of [-5.5, -2.55, 1.55, 17.2, 20.1]) planting(f, i, 1.09, 1.04);
@@ -422,14 +524,25 @@ export function landmark(p, parts, h) {
     }
     case 'c5': {
       const f = frame(parts, 87, -6.49, -0.073);
-      porch(frame(parts, 82, -6.14, -0.073), 7.44, '의료공학관', { steps: 5 });
-      porch(frame(parts, 101.1, 6, Math.PI / 2 - 0.073), 4.8);
+      const inner = frame(parts, 100.98, 6.04, Math.PI / 2 - 0.073);
+      porch(inner, 5.61, '의료공학관', { steps: 2, depth: 1.67, stairWidth: 5.72 });
+      // Low sheltered side door below the trees, without a second main canopy.
+      const side = frame(parts, 82, -6.14, -0.073);
+      const height = stairs(side, 3.48, 4, 1.06, '#754137');
+      doors(side, 2.7, height, 0.19, 4, 1.39);
+      side.box('#3e3734', 0, 1.84, 0.54, 3.62, 0.15, 1.3);
       porch(frame(parts, 108.3, 5.3, -Math.PI / 2 - 0.073), 4.8);
-      stairTower(parts, 93.15, 13.19, h, 5, 1.7, '#795049');
-      const corner = frame(parts, 81, 16.7, Math.PI / 2 - 0.073);
-      corner.box('#744c46', 0, h - 0.46, 0.15, 5.32, 1.38, 0.29);
-      corner.sign('의료공학관', 0, h - 0.43, 0.32, 4.86, 0.78, ivory);
-      parts.cylinder('#6e6964', 93.15, h + 1.83, 13.19, 0.045, 2.2);
+      // The far stair is on the head wall. A second, nearer cylinder
+      // faces the southern drive on the short leg of the U.
+      for (const [a, b, r] of [[100.92, 11.92, 1.74], [85.64, 13.81, 1.75]]) {
+        stairTower(parts, a, b, h, 5, r, '#624345');
+        parts.cylinder('#6e6964', a, h + 1.77, b, 0.035, 2.2);
+      }
+      for (const i of [4.58, 6.76]) planting(inner, i, 2.4, 1.29);
+      for (const i of [-14.4, -9.3, 0.5, 5.8]) {
+        hedge(f, i, 1.38, 3.75, 0.47);
+        planting(f, i + 0.41, 1.7, 2.12);
+      }
       for (const i of [-6.4, 10.5]) roofAccess(f, i, -5, h);
       roofAccess(f, 8.2, 23, h);
       f.box(dark, 17.6, h / 2, 27.9, 2.25, h, 0.62);
@@ -438,7 +551,18 @@ export function landmark(p, parts, h) {
     }
     case 'c6': {
       const f = frame(parts, 83, -33.29, -0.04);
-      porch(frame(parts, 85, -33.42, -0.04), 6.3, '산학협력관', { steps: 5 });
+      const entry = frame(parts, 85, -33.42, -0.04);
+      porch(entry, 5.13, '산학협력관', { steps: 8, depth: 1.68, stairWidth: 5.96, parapet: 0.6, pier: '#916559' });
+      incline(entry, '#bcb6a7', -4.11, 1.2, 6.04, 1.55, 0.71, 0.035, 1);
+      for (const side of [-1, 1]) {
+        const u = -4.11 + side * 0.72;
+        incline(entry, '#757878', u, 1.2, 6.04, 0.047, 1.12, 0.45, 0.05);
+        for (let i = 0; i <= 6; i++)
+          entry.post('#838687', u, 0.92 - i * 0.112, 1.2 + i * 0.807, 0.024, 0.42);
+      }
+      for (const i of [-6.25, 4.3, 7.48]) planting(entry, i, 2.58, 1.66);
+      hedge(entry, 5.94, 2.3, 4.75, 0.38);
+      entry.shrub('#504b48', 6.29, 1.07, 3.11, 0.85, 1.11);
       f.box('#976452', -7.32, h - 0.95, 0.06, 6.21, 1.71, 0.22);
       f.sign('산학협력관', -7.32, h - 0.94, 0.21, 5.43, 0.92, ivory);
       roofAccess(f, -6, -5, h);
@@ -447,33 +571,74 @@ export function landmark(p, parts, h) {
     }
     case 'c8': {
       const f = frame(parts, 44.6, -37.71, -0.066);
-      f.box(ivory, 0, h / 2, 0.14, 8.15, h, 0.64);
-      f.box(dark, 0, h * 0.74, 0.49, 7.25, h * 0.44, 0.14);
-      for (let i = -3; i <= 3; i++) f.box(trim, 1.1 * i, h * 0.74, 0.6, 0.3, h * 0.46, 0.37);
-      arch(f, glass, 0, 0, 0.5, 4.86, 3.76);
-      for (let i = -2; i <= 2; i++) {
-        const y = 3.67 - i * i * 0.19;
-        f.box(stone, i * 0.87, y / 2, 0.58, 0.073, y, 0.052);
+      // The arch rises from the upper landing, with a recessed six-leaf entrance.
+      f.box(ivory, 0, h / 2, 0.14, 7.14, h, 0.64);
+      glazing(f, 0, h * 0.763, 0.51, 6.34, 3.05, 8, 9);
+      for (let i = -4; i <= 4; i++)
+        f.box(stone, 0.79 * i, h * 0.765, 0.68, 0.32, 3.23, 0.39);
+      const base = stairs(f, 5.54, 9, 2.57, '#918b80');
+      for (const s of [-1, 1]) {
+        glazing(f, s * 2.79, 2.25, 0.53, 1.28, 3.48, 3, 5);
+        f.box(stone, s * 1.82, 1.76, 0.62, 0.46, 2.19, 0.49);
+        f.box('#c7b9ab', s * 1.82, 2.68, 0.65, 0.58, 0.13, 0.61);
+        hedge(f, s * 5.4, 3.27, 4.22, 0.52);
+        for (const i of [3.95, 6.85]) planting(f, s * i, 2.37, 1.29);
       }
-      f.box('#7c685a', 0, h * 0.5, 0.62, 7.87, 0.56, 0.16);
-      f.sign(p.name, 0, h * 0.5, 0.73, 3.91, 0.51, ivory);
-      f.box(ivory, 0, h + 0.19, 0.51, 8.64, 0.44, 1.31);
+      arch(f, '#b7a89b', 0, base, 0.51, 3.67, 3.53);
+      arch(f, '#23343d', 0, base, 0.57, 3.22, 3.32);
+      for (let i = -3; i <= 3; i++) {
+        const height = 1.89 + Math.sqrt(1.43 ** 2 - (i * 0.45) ** 2);
+        f.box('#151d24', i * 0.45, base + height / 2, 0.65, 0.049, height, 0.06);
+      }
+      for (const y of [2.49, 3.06, 3.54])
+        f.box('#14191b', 0, y, 0.65, y > 3.5 ? 2.35 : 3.17, 0.052, 0.07);
+      doors(f, 3.07, base, 0.68, 6, 1.43);
+      f.box('#4d393b', 0, 4.56, 0.93, 4.17, 0.51, 0.18);
+      f.sign('매직센터', 0, 4.56, 1.041, 3.42, 0.44, '#ead499');
+      f.box(stone, 0, h - 0.13, 0.51, 7.44, 0.24, 1.14);
+      f.box(ivory, 0, h + 0.11, 0.45, 7.61, 0.22, 1.28);
       return;
     }
     case 'c9': {
       const court = frame(parts, 71.45, -89.2, Math.PI / 2 - 0.035);
-      dormPanel(court, -5.5, 1.87, p.levels, '#694448', true);
-      dormPanel(frame(parts, 61.6, -85.34, Math.PI - 0.035), 0, 1.82, p.levels, '#694448', true);
-      planting(court, -3.61, 1.18, 1.09);
-      porch(court, 5.7, '현암학사', { pier: stone });
-      court.box(ivory, -5.24, 1.83, 0.52, 1.92, 0.19, 1.42);
+      const south = frame(parts, 66.1, -85.48, Math.PI - 0.038);
+      dormPanel(court, -5.01, 1.52, p.levels, '#683a40', true);
+      dormPanel(south, 4.47, 1.76, p.levels, '#61383e', true);
+      for (const front of [south, court]) {
+        front.box('#454743', 0, h + 0.28, 0.03, 10.82, 0.5, 0.41);
+        front.box(stone, 0, h + 0.02, 0.06, 10.87, 0.1, 0.49);
+      }
+      for (const x of [-3, 2, 2.55, 2.87, 3.25]) {
+        south.post('#606366', x, h + 0.86, -1.12, 0.043, 1.37);
+        south.box('#a6a69e', x, h + 1.33, -1.11, 0.12, 0.71, 0.16);
+      }
+      for (const x of [-3.2, -1.42, 0.66, 3.52]) planting(south, x, 0.91, 1.05);
+      hedge(south, 0.35, 0.94, 8.97, 0.48);
+      planting(court, -3.65, 1.22, 1.33);
+      porch(court, 5.54, '현암학사', { steps: 5, depth: 2.01, pier: stone });
+      porch(frame(parts, 71.3, -94.6, Math.PI / 2 - 0.035), 1.97, null, {
+        depth: 1.28, steps: 4, pier: stone, recess: 0.42,
+      });
       porch(frame(parts, 69, -77.76, -0.03), 4.86, null, { pier: stone });
       return;
     }
     case 'c28': {
-      gable(frame(parts, 40.73, -89.06, Math.PI / 2 - 0.016), 0, h + 0.34, 0, 7.7, 15.1, 1.32);
-      gable(frame(parts, 29.73, -91.98, Math.PI / 2 - 0.016), 0, h + 0.34, 0, 7.7, 11.05, 1.34);
+      gable(frame(parts, 40.73, -89.06, Math.PI / 2 - 0.016), 0, h + 0.34, 0, 7.7, 15.1, 1.18, '#904a41');
+      gable(frame(parts, 29.73, -91.98, Math.PI / 2 - 0.016), 0, h + 0.34, 0, 7.7, 11.05, 1.18, '#904a41');
       const f = frame(parts, 37, -85.26, -0.012);
+      // Narrow stair lights on the two end walls. Their UVs are centred on one bay.
+      const parking = frame(parts, 48.97, -96.12, -2.15);
+      parking.post('#747673', 0, 0.54, 0, 0.025, 1.1);
+      parking.box('#414475', 0, 1.06, 0, 0.57, 0.37, 0.042);
+      parking.sign('P', 0, 1.06, 0.034, 0.3, 0.29, ivory);
+      const east = frame(parts, 48.25, -89.28, -Math.PI / 2 - 0.016);
+      east.box('#884d43', 0, h * 0.5, 0.07, 7.69, h, 0.19);
+      for (let j = 0; j < p.levels; j++) {
+        const y = (j + 0.5) * 1.95;
+        glazing(east, 0.13, y, 0.18, 0.72, 0.94, 2, 1);
+        east.box(trim, 0, y + 0.93, 0.19, 7.78, 0.083, 0.11);
+      }
+      for (const side of [-1, 1]) planting(east, 2.33 * side, 0.54, 0.99);
       f.box('#bed19d', 0, h * 0.6, 0.13, 3.51, h * 0.8, 0.28);
       for (let j = 1; j < p.levels; j++) {
         glazing(f, 0, (j + 0.5) * 1.95, 0.28, 1.32, 1.14, 2, 2);
@@ -481,70 +646,104 @@ export function landmark(p, parts, h) {
       }
       f.box('#e1aa4e', 10.19, 2.12, 0.46, 2.02, 0.65, 1.38);
       for (const i of [3.54, 6.1, 8.07]) planting(f, i, 1.08, 1.07);
-      porch(f, 5.41, '봉소학사', { fascia: '#e6b052', ink: '#563d31', pier: '#e5d4af' });
+      porch(f, 5.41, '봉소학사', { steps: 4, depth: 1.66, fascia: '#e6b052', ink: '#563d31', pier: '#e5d4af' });
       return;
     }
     case 'c10': {
       for (const [u, v, span] of [[50.45, -103.64, 13.5], [63.55, -100.64, 12.6]]) {
         const f = frame(parts, u, v, -0.021);
         const bay = span / 7;
-        for (const i of u > 57 ? [-3, -2, 3] : [-3, 3])
-          dormPanel(f, bay * i, bay, p.levels, '#e99340');
+        for (const i of u > 57 ? [-3, -2, 3] : [-3, 2, 3])
+          dormPanel(f, bay * i, bay, p.levels, '#ef9a45');
         for (const i of [-1, 0, 1]) planting(f, i * 2.29, 1.34, 1.31);
         f.box('#454249', 0, h + 0.28, -2.51, span + 0.27, 0.33, 5.62);
         f.box('#746e70', 0, h + 0.5, -2.51, span + 0.14, 0.11, 5.48);
       }
       const f = frame(parts, 56.43, -100.68, -0.021);
       f.box('#414950', 0, h / 2, -1.57, 1.73, h, 3.66);
-      glazing(f, 0, h / 2, 0.29, 1.73, h - 0.27, 3, 10);
-      porch(f, 4.48, '구연학사', { steps: 4, pier: stone });
+      f.box('#545054', 0, h + 0.18, -1.53, 1.83, 0.41, 3.8);
+      glazing(f, 0, h / 2, 0.29, 1.73, h - 0.27, 3, 20);
+      for (let i = -1; i <= 1; i++) f.box(ivory, 0.58 * i + 0.29, h / 2, 0.43, 0.034, h - 0.25, 0.04);
+      for (let i = 1; i <= 19; i++)
+        f.box(ivory, 0, 0.135 + (h - 0.27) * i / 20, 0.43, 1.74, i % 4 ? 0.038 : 0.108, 0.036);
+      porch(f, 4.89, '구연학사', { steps: 8, stairWidth: 5.31, depth: 1.63, pier: stone, recess: 0.52 });
+      hedge(f, 4.15, 1.47, 2.01, 0.33);
       return;
     }
     case 'c11': {
       const f = frame(parts, 7, -90.13, -0.025);
-      f.box(dark, 0, h * 0.5, 0.12, 18.28, h, 0.41);
-      for (let i = -5; i <= 5; i++) f.box(ivory, i * 1.76, h / 2, 0.4, 0.63, h, 0.76);
-      for (let i = 1; i < 4; i++) f.box('#789fae', 0, (h * i) / 4, 0.34, 18.2, 0.18, 0.12);
+      f.box('#e5e3db', 0, h * 0.5, 0.12, 18.28, h, 0.41);
+      for (let i = -5; i <= 5; i++) f.box(ivory, i * 1.76, h / 2, 0.4, 0.78, h, 0.76);
+      for (let i = -5; i < 5; i++) {
+        for (let j = 0; j < 4; j++) {
+          const x = (i + 0.5) * 1.76, y = (j + 0.5) * 1.95;
+          glazing(f, x, y + 0.09, 0.34, 1.08, 1.17, 2, 2);
+          f.box('#a9b9b6', x, y - 0.51, 0.4, 1.05, 0.07, 0.23);
+        }
+      }
+      for (const i of [-6.16, -4.11, 4.11, 6.16]) planting(f, i, 1.21, 1.32);
       f.box(ivory, 0, h, 0.27, 19.2, 0.68, 1.32);
       f.box('#55827b', 0, h + 0.44, -3.64, 16.27, 0.38, 5.92);
       f.sign('반야학사', 6.32, h, 0.96, 4.22, 0.63, '#bd8833');
-      porch(f, 3.76, null, { pier: stone });
+      porch(f, 3.76, null, { steps: 4, pier: stone, depth: 1.47, recess: 0.9 });
       return;
     }
     case 'c12': {
       const f = frame(parts, x, z, -1.116);
       f.box(stone, 0, h + 0.41, -0.4, 4.56, 0.82, 3);
-      f.box('#594740', 0, 1.94, 3.98, 5.78, 0.52, 2.56);
-      f.box(glass, 0, 0.86, 3, 4.76, 1.72, 0.43);
-      f.sign('선행화학사', 0, 1.94, 5.29, 4.44, 0.51);
-      for (let i = -2; i <= 2; i++) f.box(ivory, i * 0.86, 0.85, 3.24, 0.06, 1.65, 0.05);
+      const entry = frame(parts, -7.94, -87.78, -1.116);
+      entry.box('#476659', 0, 1.97, 1.24, 4.39, 0.26, 2.68);
+      entry.box('#86aaa2', 0, 2.13, 1.24, 4.45, 0.065, 2.69);
+      for (const i of [-1, 1]) entry.post(stone, 1.96 * i, 0.92, 2.27, 0.075, 1.84);
+      doors(entry, 3.54, 0.06, 0.18);
+      entry.sign('선행화학사', 0, 1.97, 2.61, 2.56, 0.24, '#f9eedc');
+      for (let i = -4; i <= 4; i++)
+        f.box('#babdb8', i * 1.9, h * 0.5, 3.015, 0.023, h - 0.3, 0.028);
       return;
     }
     case 'c14': {
-      const f = frame(parts, x, z, 0.25);
-      for (const i of [-1, 1]) {
-        const a = i * 0.48;
-        f.box(brick, i * 4.91, h / 2, 4.24, 4.94, h, 2.95, a);
-        f.box(trim, i * 4.91, h + 0.09, 4.24, 5.12, 0.23, 3.14, a);
-        for (let j = 0; j < 3; j++)
-          for (const k of [-1, 1]) {
-            f.box(
-              glass,
-              i * 4.91 + k * 1.1 * Math.cos(a) - 1.51 * Math.sin(a),
-              (h * (j + 0.5)) / 3,
-              4.24 + k * 1.1 * Math.sin(a) + 1.51 * Math.cos(a),
-              1.27,
-              1.05,
-              0.09,
-              a
-            );
-          }
+      // Use the same re-entrant corner as the floor editor and route graph.
+      const [a, b] = p.outline.slice(3, 5);
+      const lobby = frame(parts, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.atan2(a[1] - b[1], a[0] - b[0]));
+      glazing(lobby, 0, h * 0.48, 0.13, 2.86, h * 0.91, 4, 6);
+      for (const i of [-1, 0, 1])
+        lobby.box('#302932', i * 0.72, h * 0.62, 0.36, 0.073, h * 0.59, 0.28);
+      lobby.box(stone, 0, h - 0.47, 0.27, 3.04, 0.075, 0.59);
+      porch(lobby, 3.76, '학군단', {
+        depth: 1.33, steps: 10, stairWidth: 3.01, pier: '#75463d', recess: 0.39, ink: dark,
+      });
+      for (const s of [-1, 1]) {
+        hedge(lobby, s * 3.44, 2.38, 2.84, 0.4);
+        for (const i of [2.31, 3.77, 5.23]) planting(lobby, i * s, 2.71, 1.34);
       }
-      f.box(dark, 0, h / 2, 4.56, 5.65, h, 0.41);
-      glazing(f, 0, h / 2, 4.79, 4.44, h, 5, 6);
-      f.box(ivory, 0, 1.91, 5.41, 4.63, 0.52, 1.99);
-      f.sign('학군단', 0, 1.91, 6.43, 3.09, 0.52, dark);
-      for (let i = 0; i < 3; i++) f.box(stone, 0, 0.05 + i * 0.1, 5.55 - 0.12 * i, 4.62, 0.1, 2 - 0.24 * i);
+      for (const x of [2.56, 4.34]) {
+        for (const j of [-1, 0, 1]) lobby.box('#b75636', x, 0.24, 3.84 + j * 0.084, 1.38, 0.052, 0.068);
+        for (const j of [-1, 1]) lobby.box('#393431', x + j * 0.46, 0.12, 3.84, 0.058, 0.24, 0.23);
+      }
+      const west = frame(parts, -100.38, -59.65, -1.348);
+      for (let floor = 0; floor < 3; floor++) {
+        west.box(stone, -0.43, 0.12 + floor * 1.95, -2.36, 1.13, 0.19, 4.57);
+        west.box(ivory, -0.97, 0.38 + floor * 1.95, -2.36, 0.087, 0.48, 4.57);
+      }
+      const east = frame(parts, -89.7, -66.28, 0.218);
+      // Pair of narrow windows cut into the inner ends of both wings.
+      for (const s of [-1, 1]) {
+        const wing = s < 0 ? frame(parts, ...b, -1.348) : frame(parts, ...a, 0.218);
+        for (let i = 0; i < 3; i++) {
+          wing.box('#814e44', s * 0.81, 0.975 + i * 1.95, 0.04, 1.61, 1.95, 0.09);
+          for (const dx of [0.38, 0.98])
+            wing.box('#393335', s * dx, 0.975 + i * 1.95, 0.102, 0.21, 0.93, 0.052);
+        }
+      }
+      // The basement light well runs along the outside wall under a green hood.
+      for (let i = 0; i < 10; i++) {
+        const z = -4.66 + i * 0.54;
+        east.box('#314d50', 0.61, 0.97, z, 1.19, 0.062, 0.54);
+        east.box('#314d50', 1.23, 0.66, z, 0.08, 0.61, 0.54);
+        east.box('#869a9a', 0.63, 1.01, z - 0.26, 1.24, 0.038, 0.033);
+        east.box('#869a9a', 1.27, 0.7, z - 0.26, 0.042, 0.64, 0.033);
+      }
+      east.box('#703e36', 1.24, 0.23, -2.29, 0.16, 0.46, 5.23);
       return;
     }
     case 'c24': {
@@ -555,6 +754,15 @@ export function landmark(p, parts, h) {
       f.box(trim, -14.45, h / 2, 0, 1.87, h + 0.45, 8.45);
       const front = frame(parts, x, z, Math.PI - 0.04);
       glazing(front, 0, h * 0.52, 4.69, 3.59, h, 4, 8);
+      doors(front, 4.33, 0.06, 4.95);
+      for (const s of [-1, 1]) front.post(stone, s * 3.18, 0.86, 5.84, 0.12, 1.72);
+      for (const i of [-1, 1]) {
+        front.box('#9e5941', i * 14.87, h / 2, 4, 0.41, h, 0.42);
+        for (let j = 1; j <= 4; j++)
+          front.box('#c6b8a0', i * 9, j * 1.95 - 0.05, 4.03, 12.04, 0.11, 0.19);
+      }
+      front.box(ivory, -9.3, 2, 4.19, 6.59, 0.62, 0.058);
+      front.sign('충남테크노파크', -9.3, 2, 4.24, 5.34, 0.42, dark);
       front.sign('바이오센터', 0, 1.98, 6.26, 4.9, 0.55, ivory);
     }
   }

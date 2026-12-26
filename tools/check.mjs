@@ -58,6 +58,19 @@ console.log(sourceRoads.length, 'original segments,', walkIds.size, 'numbered wa
   assert(!moved[0].manual && distance(moved[0].point, rotc.door) < 1e-6);
   assert(moved[1].manual && distance(moved[1].point, manual) < 1e-6);
   assert.deepEqual(loadPins(moved), moved);
+  const former = { ...rotc, outline: rect(-98, -67, 14, 9, 0.25) };
+  const formerDoor = snapEntry(former, [-95, -58]);
+  const restored = loadPins([{ name: '예전 남문', enabled: true, point: formerDoor }]);
+  assert(restored[0].manual && !inside(restored[0].point, rotc.outline));
+  assert.deepEqual(loadPins(restored), restored);
+  assert(inside([-103, -62], rotc.outline) && !inside([-95, -64], rotc.outline));
+  for (const [id, previous] of [['c5', [99.9, 6]], ['c10', [57.5, -99]], ['c14', [-99.4, -61.4]]]) {
+    const p = site(id);
+    const saved = { version: 1, building: id, entries: [{ ...p.entries[0], point: previous }] };
+    assert.deepEqual(validateEntries(ns, p, saved), [p.entries[0]]);
+  }
+  assert.equal(site('c5').entries[0].name, '안뜰 정면');
+  assert.equal(site('c9').entries.length, 3);
   console.log('Glocal outdoor barriers, approach roads, plaza crossing and saved ROTC entrances OK');
 }
 {
@@ -74,6 +87,15 @@ console.log(sourceRoads.length, 'original segments,', walkIds.size, 'numbered wa
 
   const { links } = network(ns);
   const spaces = parkingSpaces(ns, links);
+  const hasBay = (name, point) =>
+    spaces.some(({ lot, center }) => lot.name === name && distance(center, point) < 0.8);
+  for (const center of [[77, 0.5], [88, -0.2], [88, 5.7], [88, 8.2]])
+    assert(hasBay('의료공학관 안뜰', center), 'Missing engineering parking row');
+  assert(hasBay('건양회관 북쪽', [28, 8.4]), 'Plaza parking must be south of the footpath');
+  assert(!hasBay('생활관 중앙', [69.2, -89.2]), 'Keep Hyeonam steps clear');
+  const signed = spaces.find((s) => s.designation === 'accessible');
+  assert(signed && distance(signed.center, [50.23, -96.09]) < 0.1);
+  assert(distance(signed.outline[0], signed.outline[1]) > 1.5);
   const aisles = roadSurfaces(ns).concat(links.map((points) => ({ points, width: 1.55 })));
   const blocks = ns.places.filter((p) => p.levels || p.type === 'sport');
   const { asphalt, areas, beds } = surfaceLayout(ns);

@@ -5,26 +5,26 @@ import { randomSource } from './terrain.js';
 // A whole elevation repeats horizontally. Floors are drawn independently.
 export const elevations = {
   c0:  ['#eeeae3', '#5492a4', '#354652', 1.34, 82],
-  c1:  ['#905449', '#635770', '#312e32', 1.94, 85],
-  c2:  ['#784940', '#4b5b69', '#363237', 1.92, 83],
-  c3:  ['#8d574c', '#625374', '#312f39', 1.98, 90],
-  c4:  ['#994c41', '#47667d', '#302e32', 1.95, 81],
-  c5:  ['#785048', '#426678', '#393334', 1.98, 83],
-  c6:  ['#9b695b', '#518492', '#3e3432', 1.93, 86],
+  c1:  ['#83544b', '#775879', '#312e32', 1.94, 85],
+  c2:  ['#693f3c', '#52495a', '#363237', 1.92, 83],
+  c3:  ['#845a50', '#735876', '#312f39', 1.98, 90],
+  c4:  ['#833e39', '#405875', '#302e32', 1.95, 81],
+  c5:  ['#664946', '#414757', '#393334', 1.98, 83],
+  c6:  ['#8e6558', '#685066', '#3e3432', 1.93, 86],
   c8:  ['#f0e9df', '#3c6279', '#362e2b', 1.96, 94],
-  c9:  ['#886058', '#4c7987', '#e7e5dd', 1.92, 62],
-  c10: ['#906458', '#699093', '#f0f1ed', 1.95, 64],
+  c9:  ['#78564e', '#537782', '#e7e5dd', 1.81, 55],
+  c10: ['#896356', '#86aaa3', '#f0f1ed', 1.95, 61],
   c11: ['#eae6dd', '#385e73', '#4c889e', 1.72, 76],
-  c12: ['#efefeb', '#397591', '#363b3c', 1.88, 76],
-  c14: ['#ac5946', '#398098', '#4a3831', 1.89, 76],
-  c24: ['#ab654a', '#44667a', '#413c38', 2.02, 83],
-  c28: ['#a2564b', '#435766', '#423331', 2.08, 64],
+  c12: ['#f0eee5', '#528398', '#474c4d', 1.88, 69],
+  c14: ['#824d40', '#604f66', '#32262b', 2.02, 74],
+  c24: ['#ae6a48', '#477382', '#463936', 2.04, 73],
+  c28: ['#904a41', '#435766', '#423331', 1.98, 47],
 };
 
 export function elevationMap({ id, style, levels }) {
   const [wall, glass, frame, , opening] = elevations[id];
   const academic = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'].includes(id);
-  const bays = academic ? 8 : 4;
+  const bays = id === 'c3' ? 20 : academic ? 10 : 4;
   const canvas = document.createElement('canvas');
   canvas.width = 128 * bays;
   canvas.height = levels * 128;
@@ -45,7 +45,7 @@ export function elevationMap({ id, style, levels }) {
       }
     }
   } else {
-    for (let x = 0; x < canvas.width; x += 64) paint('#63595538', x, 0, 1.1, canvas.height);
+    for (let x = 0; x < canvas.width; x += 64) paint(id === 'c12' ? '#655f565f' : '#63595538', x, 0, 1.1, canvas.height);
     for (let y = 0; y < canvas.height; y += 32) paint('#6359552e', 0, y, canvas.width, 1);
   }
   for (let floor = 0; floor < levels; floor++) {
@@ -57,7 +57,7 @@ export function elevationMap({ id, style, levels }) {
       const split = (id === 'c6' && i === 2) || (id === 'c4' && floor === levels - 1);
       const w = split ? opening * 0.75 : opening;
       const x = i * 128 + (128 - w) / 2, y = top + (id === 'c2' && floor === levels - 1 ? 29 : 33);
-      const h = style === 'dorm' ? 65 : 62;
+      const h = id === 'c12' ? 55 : id === 'c28' ? 58 : style === 'dorm' ? 63 : 61;
       if (id === 'c2' && floor === levels - 1) paint('#d3bdab', x - 4, y - 4, w + 8, h + 8);
       if (id === 'c8') paint('#b5a192', x - 7, y - 8, w + 14, h + 15);
       paint('#2b2328a0', x - 2, y - 1, w + 4, h + 5);
@@ -65,15 +65,24 @@ export function elevationMap({ id, style, levels }) {
       const g = ctx.createLinearGradient(x, y, x + w * 0.15, y + h);
       g.addColorStop(0, '#253441');
       g.addColorStop(0.27, glass);
-      g.addColorStop(1, rand() > 0.55 ? '#97b8c9' : '#798ca5');
+      const bright = rand() > 0.55;
+      g.addColorStop(1, academic || id === 'c14' ? (bright ? '#a09aa5' : '#68677b') : (bright ? '#bbd3d5' : '#798ca5'));
       paint(g, x + 3, y + 3, w - 6, h - 6);
       if (rand() > 0.48) paint('#eadbc039', x + 4, y + 4, w / 2 - 4, h - 8);
       if (rand() > 0.69) paint('#d6d2c593', x + 3, y + 3, w - 6, 8 + rand() * 30);
-      const sash = ['c0', 'c4', 'c8', 'c9', 'c12', 'c24'].includes(id);
+      const sash = ['c0', 'c4', 'c8', 'c9', 'c12', 'c24', 'c5'].includes(id);
       const bar = y + h * (id === 'c0' ? 0.28 : 0.68);
       if (sash) paint(frame, x, bar, w, 3.5);
       paint(frame, x + w / 2 - 1.5, sash ? bar : y, 3, sash ? y + h - bar : h);
       if (id === 'c3') for (const f of [0.22, 0.78]) paint(frame, x + w * f, y, 2, h);
+      if (id === 'c12') {
+        paint('#e8e9df', x - 1, bar + 3, w + 2, 2);
+        paint('#e4e1d8', x - 2, y + h, w + 4, 3);
+      }
+      if (!floor && academic) {
+        paint('#12181e52', x, y + 4, w, h - 5);
+        for (let j = 6; j < w; j += 5) paint('#30292dcc', x + j, y + 3, 1.55, h - 4);
+      }
       paint('#150e1344', x, y, w, 6);
       paint('#271f214d', x - 3, y + h + 2, w + 6, 4);
       if (academic || ['c9', 'c10', 'c14'].includes(id)) {
@@ -81,7 +90,10 @@ export function elevationMap({ id, style, levels }) {
         paint('#f3ede3', x - 3, y - 5, w + 6, 5);
       }
       // Wall units fit in the masonry between bays, clear of window glass.
-      if (academic && floor > 0 && floor < levels - 1 && rand() < 0.2 && i < bays - 1) {
+      const unit = id === 'c3'
+        ? [[1, 6, 8, 12, 14], [2, 7, 9, 14, 15], [3, 7, 10, 13, 16]][floor - 1]?.includes(i)
+        : floor > 0 && floor < levels - 1 && rand() < (id === 'c1' ? 0.1 : 0.36);
+      if (academic && unit && i < bays - 1) {
         const u = i * 128 + 115, v = y + h - 6;
         paint('#36272978', u + 3, v + 4, 27, 25);
         paint('#c9c5bf', u, v, 26, 23);

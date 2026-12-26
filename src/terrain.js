@@ -12,7 +12,7 @@ export function parkingSpaces(campus, links) {
   const aisles = [...roadSurfaces(campus), ...links.map((points) => ({ points, width: 1.55 }))];
   const spaces = [];
   for (const lot of campus.parking) {
-    for (const [x, z, u, v] of lot.rows) {
+    for (const [x, z, u, v, designation] of lot.rows) {
       const angle = Math.atan2(v - z, u - x);
       const length = Math.hypot(u - x, v - z);
       const count = Math.max(1, Math.round(length / 1.23));
@@ -25,7 +25,7 @@ export function parkingSpaces(campus, links) {
         if (aisles.some((road) => road.points.some((b, j) =>
           j && distance(center, closest(center, road.points[j - 1], b)) < road.width / 2 + vehicleRadius
         ))) continue;
-        spaces.push({ lot, center, outline, angle });
+        spaces.push({ lot, center, outline, angle, designation });
       }
     }
   }
@@ -237,20 +237,51 @@ export function terrain(campus, links, flat = false, spaces = parkingSpaces(camp
     line(bed, '#daddcc', 0.35, true);
     fill(bed, '#86ae72');
   }
+  if (campus.key === 'ns') {
+    // Pavers on the landings join the existing driving surface without
+    // curbing off the aisles. Long axes follow each entrance, not north.
+    for (const [x, z, w, d, a] of [
+      [44.98, -32.34, 9.84, 7.42, -0.066], [85.46, -27.46, 14.3, 8.31, -0.04],
+      [-95.27, -63.19, 9.4, 7.9, -0.585], [35.38, 15.51, 6.53, 2.88, -0.084],
+    ]) {
+      ctx.save();
+      ctx.translate(x, z);
+      ctx.rotate(a);
+      block(0, 0, w, d, '#bcb3a1');
+      const n = Math.ceil(d / 0.34);
+      for (let j = 0; j < n; j++) {
+        const y = -d / 2 + (j + 0.5) * d / n;
+        block(0, y, w, d / n - 0.024, j % 9 === 0 ? '#ae8e80' : '#c9c1af');
+        for (let k = -w / 2 + 0.3 * (1 + j % 2); k < w / 2; k += 0.62)
+          block(k, y, 0.025, d / n, '#a99f91');
+      }
+      ctx.restore();
+    }
+  }
   const cars = [];
-  for (const { center, outline, angle } of spaces) {
+  for (const { lot, center, outline, angle, designation } of spaces) {
     // A stall is paint on the pavement. No secondary slab or border.
     line(outline, '#faf9ed', 0.13, true);
-    if (rng() > (campus.key === 'ns' && center[1] < -75 ? 0.2 : 0.41)) continue;
-    // The west entrance steps at Hyeonam extend over the inner edge of the courtyard.
-    if (campus.key === 'ns' && Math.abs(center[0] - 69.2) < 1 && Math.abs(center[1] + 89.2) < 3.55) continue;
+    if (designation === 'accessible') {
+      ctx.save();
+      ctx.translate(...center);
+      ctx.rotate(angle + Math.PI);
+      disk(-0.14, -0.46, 0.099, '#fff');
+      ring(-0.15, 0.09, 0.29, '#fff', 0.083);
+      line([[-0.14, -0.31], [-0.09, 0.05], [0.23, 0.05], [0.42, 0.36], [0.54, 0.29]], '#fff', 0.092);
+      ctx.restore();
+      continue;
+    }
+    // Illustrative occupancy, kept separate from the number of marked stalls.
+    const density = lot.density ?? (campus.key === 'ns' && center[1] < -75 ? 0.2 : 0.41);
+    if (rng() > density) continue;
     cars.push([...center, angle]);
     fill(rect(...center, 1, 2.1, angle), '#6f818c');
   }
   if (campus.key === 'ns') {
     // Humanities road shoulder, Student Centre north and inner Engineering court.
     hatch(-70.9, 92.28, 10.6, 1.65, -0.04);
-    hatch(26.4, 9.09, 12.8, 2.08, -0.036);
+    hatch(20.26, 8.91, 1.32, 2.29, -0.036);
     hatch(79.52, 7.36, 1.52, 4.8, -0.046);
     hatch(96.91, 6.43, 1.5, 4.8, -0.046);
     // Stop bar and short edge marking in front of Hyeonam.
@@ -400,6 +431,8 @@ export function terrain(campus, links, flat = false, spaces = parkingSpaces(camp
       [20.9, -83, 1.25], [23.15, -82.9, 1.08], [25.8, -82.66, 0.72],
       [28.1, -82.52, 0.7], [30.25, -82.27, 0.65], [32.5, -82.14, 0.6],
       [34.5, -82, 0.55], [42.7, -83.5, 0.74], [45.2, -83.7, 0.8], [47, -83.65, 1.1],
+      [76.2, -2.64, 1.74], [79.2, -3.12, 1.91], [85.6, -3.13, 1.66],
+      [89.34, -3.45, 1.76], [94.42, -3.66, 1.53],
       [72.6, -75.48, 0.78], [74.7, -75.5, 0.9], [76.8, -75.56, 0.75],
       [78.9, -75.59, 0.9], [81, -75.63, 0.83],
     ];
@@ -493,5 +526,5 @@ export function terrain(campus, links, flat = false, spaces = parkingSpaces(camp
     }
   }
   for (let i = 0; i < 1800; i++) tree((rng() - 0.5) * 390, (rng() - 0.5) * 295, 0.65 + rng() * 1.35);
-  return { canvas, cars, trees, size };
+  return { canvas, cars, trees, size, spaces };
 }

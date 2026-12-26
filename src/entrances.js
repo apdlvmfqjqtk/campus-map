@@ -1,4 +1,4 @@
-import { defaultEntries, METRES } from './campus.js';
+import { defaultEntries, METRES, rect } from './campus.js';
 import { surfaceLayout } from './paving.js';
 import { approach, between, closest, distance, inside, network } from './paths.js';
 import { icon } from './icons.js';
@@ -71,6 +71,17 @@ export function validateEntries(campus, p, data) {
     let point = p.id === 'c14' && distance(e.point, [-80, -75]) < distance(e.point, p.pos)
       ? [p.pos[0] + (e.point[0] + 80), p.pos[1] + (e.point[1] + 75)]
       : e.point;
+    // Recognise the former default pins while retaining user-defined doors.
+    if (p.id === 'c14' && distance(point, [-99.4, -61.4]) < 0.001) point = p.door;
+    if (p.id === 'c5' && distance(point, [99.9, 6]) < 0.001) point = p.door;
+    if (p.id === 'c10' && distance(point, [57.5, -99]) < 0.001) point = p.door;
+    if (p.id === 'c14' && distance(point, p.door) > 0.001 &&
+        (inside(point, p.outline) || wall(p, point).d > 1)) {
+      // Only rebase valid exterior points of the former rectangle.
+      const old = { outline: rect(-98, -67, 14, 9, 0.25) };
+      if (!inside(point, old.outline) && wall(old, point).d <= 1)
+        point = snapEntry(p, point, campus);
+    }
     // The old Bio Center occupied the car park. Rebase its saved wall pins
     // once, preserving each pin's position relative to the same facade.
     if (p.id === 'c24' && point[1] < 104.5) {

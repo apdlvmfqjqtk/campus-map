@@ -139,14 +139,36 @@ function structure(p, parts, texture, rng) {
       len = distance(a, b);
     const ang = Math.atan2(b[1] - a[1], b[0] - a[0]),
       [u, v] = between(a, b, 0.5);
-    const bays = p.id === 'c28' && len < 8.5 ? 1 : Math.round(len / (elevation?.[3] ?? 1.78));
+    // Short end walls have one narrow window, not a stretched copy of a bay.
+    const narrow = (p.id === 'c28' && len < 8.5) || (p.id === 'c9' && (i === 0 || i === 3)) ||
+      (p.id === 'c14' && (i === 1 || i === 5));
+    // Reserve the innermost bay for the paired slit windows flanking ROTC's lobby.
+    const innerWing = p.id === 'c14' && (i === 2 || i === 4);
+    const bays = innerWing ? 4 : Math.round(len / (elevation?.[3] ?? 1.78));
     const w = Math.max(1, bays) / (elevation ? 1 : 2), rows = elevation ? 1 : levels;
     const A = [a[0], 0, a[1]],
       B = [b[0], 0, b[1]],
       C = [b[0], h, b[1]],
       D = [a[0], h, a[1]];
-    coords.push(...A, ...B, ...C, ...A, ...C, ...D);
-    uv.push(0, 0, w, 0, w, rows, 0, 0, w, rows, 0, rows);
+    if (narrow) {
+      const offsets = p.id === 'c14' ? [0.18, 0.82] : [0.5];
+      const half = Math.min(0.45, (p.id === 'c14' ? 0.28 : 0.91) / len);
+      const strip = (t1, t2, left, right) => {
+        const [x1, z1] = between(a, b, t1), [x2, z2] = between(a, b, t2);
+        coords.push(x1,0,z1, x2,0,z2, x2,h,z2, x1,0,z1, x2,h,z2, x1,h,z1);
+        uv.push(left,0, right,0, right,1, left,0, right,1, left,1);
+      };
+      let last = 0;
+      for (const center of offsets) {
+        strip(last, center - half, 0.012, 0.135);
+        strip(center - half, center + half, 0, 1);
+        last = center + half;
+      }
+      strip(last, 1, 0.865, 0.988);
+    } else {
+      coords.push(...A, ...B, ...C, ...A, ...C, ...D);
+      uv.push(0, 0, w, 0, w, rows, 0, 0, w, rows, 0, rows);
+    }
     if (elevation && ['brick', 'dorm', 'hall'].includes(style)) {
       const cap = ['c9', 'c10'].includes(p.id) ? '#48454a' : '#71635b';
       parts.box('#aaa59e', u, 0.14, v, len + 0.14, 0.28, 0.2, ang);
@@ -415,14 +437,66 @@ function vegetation(trees, group) {
   }
 }
 
-function parkedCars(cars) {
+// At street height the campus-sized texture alone blurs the parking lines.
+// Bake narrow strips into the vehicle mesh so the two refresh together.
+function parkingPaint(parts, spaces) {
+  const ink = '#f2f1e8';
+  for (const { outline, center, angle, designation } of spaces) {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const point = (u, v) => [center[0] + u * c - v * s, center[1] + u * s + v * c];
+    function stripe([x, z], [u, v], width = 0.058) {
+      const k = width * 0.5 / Math.hypot(u - x, v - z);
+      const dx = k * (z - v), dz = k * (u - x);
+      const a = [x + dx, -0.015, z + dz], b = [x - dx, -0.015, z - dz];
+      const d = [u + dx, -0.015, v + dz], e = [u - dx, -0.015, v - dz];
+      parts.face(ink, a, b, d, b, e, d);
+    }
+    for (let i = 0; i < 4; i++) stripe(outline[i], outline[(i + 1) % 4]);
+    if (designation !== 'accessible') continue;
+    // Face the driveway on the east side of Bongso.
+    const wheel = (a) => point(0.14 + 0.29 * Math.cos(a), -0.09 + 0.29 * Math.sin(a));
+    for (let j = 0; j < 18; j++) stripe(wheel(j * 0.3), wheel((j + 1) * 0.3), 0.073);
+    const rider = [[0.17,0.33], [0.12,-0.04], [-0.26,-0.04], [-0.42,-0.36], [-0.55,-0.28]];
+    for (let i = 1; i < rider.length; i++) stripe(point(...rider[i-1]), point(...rider[i]), 0.086);
+    const [x, z] = point(0.17, 0.47);
+    parts.cylinder(ink, x, -0.015, z, 0.091, 0.01);
+  }
+}
+
+function parkedCars(cars, spaces) {
   const parts = new Parts(),
     rng = randomSource(65);
+  parkingPaint(parts, spaces);
+  // Small tapered cabins and wheels keep cars readable at street height.
+  const palette = ['#f6f5ef', '#b7bec0', '#373b42', '#262a33', '#f7f6ee', '#f6f4ed', '#737e89'];
   for (const [x, z, a] of cars) {
-    const body = ['#f8f8f3', '#88a0b7', '#f2f4ef', '#58788d', '#f7f6ee', '#bc6658'][Math.floor(rng() * 6)];
-    parts.box(body, x, 0.37, z, 0.98, 0.6, 2.1, a);
-    parts.box('#668192', x, 0.73, z, 0.9, 0.31, 1.34, a);
-    parts.box(body, x, 0.91, z, 0.8, 0.09, 0.97, a);
+    const body = palette[Math.floor(rng() * palette.length)];
+    const angle = a + (rng() < 0.5 ? 0 : Math.PI);
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const p = (u, y, v) => [x + u * c - v * s, y, z + u * s + v * c];
+    const box = (col, u, y, v, w, h, d) => parts.box(col, ...p(u, y, v), w, h, d, angle);
+    const quad = (col, a, b, c, d) => parts.face(col, a, b, c, a, c, d);
+    const tall = rng() < 0.38;
+    const roof = tall ? 0.77 : 0.67, rear = tall ? -0.76 : -0.52;
+    box(body, 0, 0.3, 0, 0.86, 0.37, 2.02);
+    box('#30343a', 0, 0.24, 1.014, 0.54, 0.14, 0.017);
+    for (const k of [-1, 1]) {
+      const edge = k * 0.42, top = k * 0.353;
+      quad('#263542', p(edge, 0.48, -0.89), p(edge, 0.48, 0.63),
+        p(top, roof, 0.22), p(top, roof, rear));
+      box(body, k * 0.393, (roof + 0.48) / 2, -0.1, 0.066, roof - 0.47, 0.038);
+      box('#fff8de', k * 0.317, 0.396, 1.018, 0.2, 0.067, 0.025);
+      box('#af3635', k * 0.316, 0.389, -1.018, 0.19, 0.071, 0.025);
+      for (const v of [-0.62, 0.62]) {
+        const rim = (j) => p(k * 0.446, 0.135 + 0.153 * Math.sin(j), v + 0.153 * Math.cos(j));
+        for (let j = 0; j < 8; j++)
+          parts.face('#23252a', p(k * 0.447, 0.135, v), rim(j * Math.PI / 4), rim((j + 1) * Math.PI / 4));
+        box('#a2a5a6', k * 0.446, 0.135, v, 0.02, 0.136, 0.136);
+      }
+    }
+    quad('#3e515e', p(-0.42, 0.48, 0.63), p(0.42, 0.48, 0.63), p(0.353, roof, 0.22), p(-0.353, roof, 0.22));
+    quad('#394751', p(-0.42, 0.48, -0.89), p(0.42, 0.48, -0.89), p(0.353, roof, rear), p(-0.353, roof, rear));
+    box(body, 0, roof, (0.22 + rear) / 2, 0.73, 0.041, 0.25 - rear);
   }
   return parts.mesh();
 }
@@ -430,7 +504,7 @@ function parkedCars(cars) {
 export function build(campus, links, webgl) {
   const group = new T.Group(),
     grove = new T.Group();
-  const { canvas, cars, trees, size } = terrain(campus, links, !webgl);
+  const { canvas, cars, trees, size, spaces } = terrain(campus, links, !webgl);
   const ground = new T.CanvasTexture(canvas);
   ground.colorSpace = T.SRGBColorSpace;
   ground.anisotropy = 4;
@@ -476,7 +550,7 @@ export function build(campus, links, webgl) {
       targets.push(m);
     });
   }
-  let vehicles = parkedCars(cars);
+  let vehicles = parkedCars(cars, spaces);
   group.add(vehicles);
   vegetation(trees, grove);
   // Keep the new door approach clear of parked cars and trees.
@@ -487,7 +561,7 @@ export function build(campus, links, webgl) {
     group.remove(vehicles);
     vehicles.geometry.dispose();
     vehicles.material.dispose();
-    vehicles = parkedCars(next.cars);
+    vehicles = parkedCars(next.cars, next.spaces);
     group.add(vehicles);
     for (const mesh of grove.children) {
       mesh.dispose();
