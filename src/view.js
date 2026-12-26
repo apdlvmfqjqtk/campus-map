@@ -2,6 +2,7 @@ import * as T from '../vendor/three.module.min.js';
 import { categories, METRES } from './campus.js';
 import { distance, inside, clearSegment } from './paths.js';
 import { build } from './model.js';
+import { frontViews } from './landmarks.js';
 import { getPlan, frameOf, types } from './indoor.js';
 import { makeInterior, disposeInterior, roomTags } from './indoor-model.js';
 import { icon } from './icons.js';
@@ -58,6 +59,7 @@ export function createView(select, notify, openPlan, openEntry) {
     frame = 0,
     tween = null;
   let currentHome = true,
+    exterior = false,
     floor = null;
   const ray = new T.Raycaster(),
     pointer = new T.Vector2();
@@ -111,6 +113,10 @@ export function createView(select, notify, openPlan, openEntry) {
   function move(dx, dz) {
     state.x = clamp(state.x + dx, -155, 155);
     state.z = clamp(state.z + dz, -129, 129);
+    if (exterior) {
+      const [x, y] = project(chosen.pos, chosen.wallHeight / 2);
+      if (Math.abs(x - cx) > areaW / 2 || Math.abs(y - cy) > areaH / 2) setExterior(false);
+    }
   }
   function schedule() {
     if (!frame) frame = requestAnimationFrame(draw);
@@ -228,6 +234,7 @@ export function createView(select, notify, openPlan, openEntry) {
       const reach = chosen?.wallHeight / Math.tan(state.tilt);
       // A ground-level pin on the far side should not appear on the roof.
       el.hidden =
+        exterior ||
         !!floor ||
         !!route ||
         !chosen ||
@@ -255,7 +262,7 @@ export function createView(select, notify, openPlan, openEntry) {
       const w = m.w / 2 + 4,
         h = m.h + 8;
       const rect = [x - w, y - h, x + w, y + 7];
-      let visible = focus || (all && (!filter || filter.has(p.id)) && !route);
+      let visible = !exterior && (focus || (all && (!filter || filter.has(p.id)) && !route));
       if (visible && (x < w || x > width - w || y < h || y > height - 5)) visible = false;
       if (visible && !focus) {
         if (
@@ -328,7 +335,7 @@ export function createView(select, notify, openPlan, openEntry) {
   function tint() {
     for (const p of campus.places)
       for (const o of p.objects) {
-        o.material.emissive?.setHex(p === chosen ? 0x063c2c : p === hovered ? 0x102c20 : 0x000000);
+        o.material.emissive?.setHex(exterior ? 0 : p === chosen ? 0x063c2c : p === hovered ? 0x102c20 : 0x000000);
       }
     schedule();
   }
@@ -368,6 +375,7 @@ export function createView(select, notify, openPlan, openEntry) {
     document.fonts.ready.then(measure);
   }
   function home(duration = 460) {
+    setExterior(false);
     currentHome = true;
     animate(
       {
@@ -385,11 +393,13 @@ export function createView(select, notify, openPlan, openEntry) {
     tween = null;
     const [u, v] = offset(x - cx, y - cy);
     state.scale = clamp(state.scale * factor, homeScale * 0.66, Math.max(46, homeScale * 6));
+    if (exterior && state.scale < homeScale * 3) setExterior(false);
     const [a, b] = offset(x - cx, y - cy);
     move(u - a, v - b);
     schedule();
   }
   function showFloor(label) {
+    if (label && exterior) focus(chosen);
     if (floor) {
       const { place, plate, badge } = floor;
       for (const object of place.objects) object.material.clippingPlanes = null;
@@ -458,7 +468,31 @@ export function createView(select, notify, openPlan, openEntry) {
     if (markers.size && (label || chosen)) measure();
     schedule();
   }
+  function setExterior(active) {
+    if (exterior === active) return;
+    exterior = active;
+    $('#exterior')?.setAttribute('aria-pressed', String(exterior));
+    tint();
+  }
+  function toggleExterior() {
+    if (!renderer || !chosen || !frontViews[chosen.id]) return;
+    if (exterior) return focus(chosen);
+    if (flat) mode(false);
+    currentHome = false;
+    layout();
+    setExterior(true);
+    const [x, z, angle, tilt, span] = frontViews[chosen.id];
+    const shift = (chosen.height * 0.49) / Math.tan(tilt);
+    animate({
+      x: x - Math.sin(angle) * shift,
+      z: z - Math.cos(angle) * shift,
+      angle,
+      tilt,
+      scale: Math.min(46, areaW / (mobile.matches ? Math.min(20, span) : span), areaH / (chosen.height + 9)),
+    });
+  }
   function focus(p, entryIndex) {
+    setExterior(false);
     showFloor(null);
     chosen = p;
     for (const pin of pins) pin.el.remove();
@@ -557,11 +591,13 @@ export function createView(select, notify, openPlan, openEntry) {
   }
   function mode(isFlat) {
     if (!renderer && !isFlat) return;
+    const wasExterior = exterior;
     flat = isFlat;
     $('#three').setAttribute('aria-pressed', !flat);
     $('#two').setAttribute('aria-pressed', flat);
     layout();
-    if (currentHome) home();
+    if (wasExterior) focus(chosen);
+    else if (currentHome) home();
     else animate({ tilt: flat ? topDown : elevation, angle: flat ? 0 : campus.angle });
   }
   function hit(x, y) {
@@ -682,6 +718,10 @@ export function createView(select, notify, openPlan, openEntry) {
     layout,
     home,
     focus,
+    toggleExterior,
+    get exterior() {
+      return exterior;
+    },
     showRoute,
     showFloor,
     filter(ids) {

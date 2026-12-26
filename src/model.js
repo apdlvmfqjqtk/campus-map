@@ -2,6 +2,7 @@ import * as T from '../vendor/three.module.min.js';
 import { distance, between } from './paths.js';
 import { terrain, randomSource } from './terrain.js';
 import { landmark, pavilion } from './landmarks.js';
+import { elevations, elevationMap, lettering } from './facades.js';
 
 const cube = new T.BoxGeometry().toNonIndexed();
 const round = new T.CylinderGeometry(1, 1, 1, 24).toNonIndexed();
@@ -13,6 +14,10 @@ const color = new T.Color();
 class Parts {
   pos = [];
   colors = [];
+  signs = [];
+  sign(info) {
+    this.signs.push(info);
+  }
   solid(geo, col, x, y, z, w, h, d, angle = 0) {
     const arr = geo.attributes.position.array,
       c = Math.cos(angle),
@@ -32,6 +37,9 @@ class Parts {
   }
   cylinder(col, x, y, z, r, h) {
     this.solid(round, col, x, y, z, r, h, r);
+  }
+  shrub(col, x, y, z, r, h) {
+    this.solid(sphere, col, x, y, z, r, h, r);
   }
   face(col, ...points) {
     color.set(col);
@@ -110,6 +118,7 @@ function structure(p, parts, texture, rng) {
     [x, z] = p.pos;
   const h = levels * (style === 'tower' ? 1.48 : 1.95) + (style === 'gym' ? 4 : style === 'concert' ? 3 : 0);
   const glocal = p.id.startsWith('c');
+  const elevation = elevations[p.id];
   // The circular terraces are lower than the main block. Keep the full footprint for plans.
   const outline =
     p.id === 'c4'
@@ -130,19 +139,27 @@ function structure(p, parts, texture, rng) {
       len = distance(a, b);
     const ang = Math.atan2(b[1] - a[1], b[0] - a[0]),
       [u, v] = between(a, b, 0.5);
-    const w = Math.max(0.5, Math.round(len / 1.78) / 2);
+    const bays = p.id === 'c28' && len < 8.5 ? 1 : Math.round(len / (elevation?.[3] ?? 1.78));
+    const w = Math.max(1, bays) / (elevation ? 1 : 2), rows = elevation ? 1 : levels;
     const A = [a[0], 0, a[1]],
       B = [b[0], 0, b[1]],
       C = [b[0], h, b[1]],
       D = [a[0], h, a[1]];
     coords.push(...A, ...B, ...C, ...A, ...C, ...D);
-    uv.push(0, 0, w, 0, w, levels, 0, 0, w, levels, 0, levels);
+    uv.push(0, 0, w, 0, w, rows, 0, 0, w, rows, 0, rows);
+    if (elevation && ['brick', 'dorm', 'hall'].includes(style)) {
+      const cap = ['c9', 'c10'].includes(p.id) ? '#48454a' : '#71635b';
+      parts.box('#aaa59e', u, 0.14, v, len + 0.14, 0.28, 0.2, ang);
+      parts.box(elevation[0], u, h + 0.08, v, len + 0.1, 0.24, 0.24, ang);
+      parts.box(cap, u, h + 0.22, v, len + 0.24, 0.1, 0.36, ang);
+      continue;
+    }
     parts.box('#a8a9a3', u, 0.26, v, len + 0.14, 0.5, 0.24, ang);
     parts.box('#faf7e9', u, h + 0.13, v, len + 0.22, 0.46, 0.36, ang);
     parts.box('#efeddd', u, h - 0.29, v, len + 0.32, 0.17, 0.44, ang);
     if (['classic', 'stone', 'hospital', 'hall'].includes(style))
       parts.box('#fff9ed', u, 2.02, v, len + 0.28, 0.17, 0.4, ang);
-    if (len > 9) {
+    if (!elevation && len > 9) {
       for (let j = 1; j < len / 6; j++) {
         const [a1, b1] = between(a, b, j / Math.ceil(len / 6));
         parts.box(
@@ -164,7 +181,7 @@ function structure(p, parts, texture, rng) {
   geo.computeVertexNormals();
   const walls = new T.Mesh(geo, new T.MeshLambertMaterial({ map: texture, side: T.DoubleSide }));
   walls.castShadow = walls.receiveShadow = true;
-  if (!glocal || p.id === 'c2') {
+  if (!glocal) {
     const [u, v] = p.door;
     let best = Infinity,
       base,
@@ -435,9 +452,11 @@ export function build(campus, links, webgl) {
     const parts = new Parts();
     p.objects = [];
     if (p.levels) {
-      textures[p.style] ??= facade(p.style);
-      const { walls, h } = structure(p, parts, textures[p.style], rng);
+      const skin = elevations[p.id] ? p.id : p.style;
+      textures[skin] ??= elevations[p.id] ? elevationMap(p) : facade(p.style);
+      const { walls, h } = structure(p, parts, textures[skin], rng);
       p.objects.push(walls);
+      if (parts.signs.length) p.objects.push(lettering(parts.signs));
       p.wallHeight = h;
       p.height = h + (p.style === 'classic' ? 4.4 : p.style === 'concert' ? 3.6 : 1.6);
     } else p.height = outdoor(p, parts);

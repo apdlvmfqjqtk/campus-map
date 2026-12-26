@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { levels, frameOf, example, room, validatePlan, blank, searchIndoor, problem } from '../src/indoor.js';
 import { drawingStart, drawInside, tapInside, limitEdit } from '../src/indoor.js';
 import { makeInterior, disposeInterior } from '../src/indoor-model.js';
-import { landmark } from '../src/landmarks.js';
+import { frontViews, landmark } from '../src/landmarks.js';
 const glb = readFileSync(new URL('../scene.glb', import.meta.url));
 const sourceRoads = JSON.parse(readFileSync(new URL('../roads.json', import.meta.url)));
 const ns = nonsan(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.length), sourceRoads);
@@ -255,7 +255,19 @@ for (const p of glocal) {
     assert(args.flat().every(Number.isFinite), 'Invalid geometry in ' + p.name);
     count++;
   };
-  landmark(p, { box: primitive, cylinder: primitive, face: primitive }, p.levels * 1.95);
+  let signs = 0;
+  const sign = ({ text, point, width, height, yaw, ink }) => {
+    assert(text && /^#[0-9a-f]{6}$/i.test(ink), 'Invalid lettering in ' + p.name);
+    assert(width > 0 && height > 0 && point.length === 3 && point[1] > 0);
+    assert([...point, width, height, yaw].every(Number.isFinite), 'Invalid sign position in ' + p.name);
+    signs++;
+  };
+  landmark(p, { box: primitive, cylinder: primitive, face: primitive, shrub: primitive, sign }, p.levels * 1.95);
+  assert(signs > 0, 'Missing signage for ' + p.name);
+  const [x, z, angle, tilt, span] = frontViews[p.id];
+  assert([x, z, angle, tilt, span].every(Number.isFinite));
+  assert(tilt > 0 && tilt < Math.PI / 2 && span > 0);
+  assert(Math.hypot(x - p.pos[0], z - p.pos[1]) < span / 2, 'Exterior target far from ' + p.name);
   assert(count > 0, 'Missing exterior for ' + p.name);
 }
 for (const [id, q, floor] of [

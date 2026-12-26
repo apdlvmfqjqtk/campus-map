@@ -1,6 +1,7 @@
 import { nonsan, daejeon, categories, findFacility } from './campus.js';
 import { network } from './paths.js';
 import { createView } from './view.js';
+import { frontViews } from './landmarks.js';
 import { icon } from './icons.js';
 import { getPlan, searchIndoor, levels } from './indoor.js';
 import { createStudio } from './studio.js';
@@ -210,7 +211,12 @@ function detail(p) {
   content.innerHTML = `
     <button class="back" id="back">${icon('arrow-left', 17)}목록으로<span>${p.name}</span></button>
     <div class="detail">
-      <img class="hero" src="${photo(p)}" alt="${p.name} 전경">
+      <div class="building-photo">
+        <img class="hero" src="${photo(p)}" alt="${p.name} 전경">
+        ${frontViews[p.id] && !$('#three').disabled
+          ? `<button id="exterior" aria-pressed="${view.exterior}">${icon('box', 16)}<span>3D 외관 보기</span><span>주변 지도 보기</span></button>`
+          : ''}
+      </div>
       <div class="detail-head"><h2>${p.name}</h2>${saveButton(p)}</div>
       <p class="detail-tag"><b class="category-dot" style="--tone:${tone}">${icon(symbol, 12)}</b>${type} · ${campus.name}</p>
       <div class="direction-actions"><button class="secondary" id="origin">${icon('circle-dot', 17)}출발</button><button class="primary" id="destination">${icon('navigation', 17)}도착</button></div>
@@ -245,6 +251,12 @@ function detail(p) {
       }
     </div>`;
   handleFloor(currentFloor);
+  const exterior = $('#exterior');
+  if (exterior) exterior.onclick = () => {
+    handleFloor(null);
+    if (mobile.matches) expand(false);
+    view.toggleExterior();
+  };
   if (p.levels) {
     $('#edit-entries').onclick = () => editEntries(campus, p);
     content.querySelectorAll('[data-door]').forEach(

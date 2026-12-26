@@ -242,6 +242,8 @@ export function terrain(campus, links, flat = false, spaces = parkingSpaces(camp
     // A stall is paint on the pavement. No secondary slab or border.
     line(outline, '#faf9ed', 0.13, true);
     if (rng() > (campus.key === 'ns' && center[1] < -75 ? 0.2 : 0.41)) continue;
+    // The west entrance steps at Hyeonam extend over the inner edge of the courtyard.
+    if (campus.key === 'ns' && Math.abs(center[0] - 69.2) < 1 && Math.abs(center[1] + 89.2) < 3.55) continue;
     cars.push([...center, angle]);
     fill(rect(...center, 1, 2.1, angle), '#6f818c');
   }
