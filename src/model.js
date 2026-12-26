@@ -1,14 +1,53 @@
 import * as T from '../vendor/three.module.min.js';
 import { distance, between } from './paths.js';
+import { createRelief } from './relief.js';
 import { terrain, randomSource } from './terrain.js';
 import { landmark, pavilion } from './landmarks.js';
-import { elevations, elevationMap, lettering } from './facades.js';
+import { elevations, windowRuns, elevationMap, lettering } from './facades.js';
 
 const cube = new T.BoxGeometry().toNonIndexed();
 const round = new T.CylinderGeometry(1, 1, 1, 24).toNonIndexed();
 const sphere = new T.DodecahedronGeometry(1, 0);
 const cone = new T.ConeGeometry(1, 1, 8).toNonIndexed();
 const color = new T.Color();
+const stem = new T.CylinderGeometry(0.66, 1, 1, 6);
+// A shared crown with irregular edges and small sprays catching the light.
+// Only entrance plantings use this geometry. The distant woods stay simple.
+function foliage() {
+  const rng = randomSource(390);
+  const base = new T.IcosahedronGeometry(1, 1);
+  const v = base.attributes.position;
+  const pos = [], colors = [];
+  function vertex(p, tone) {
+    pos.push(p.x, p.y, p.z);
+    colors.push(tone, tone, tone);
+  }
+  for (let i = 0; i < v.count; i += 3) {
+    const a = new T.Vector3().fromBufferAttribute(v, i);
+    const b = new T.Vector3().fromBufferAttribute(v, i + 1);
+    const c = new T.Vector3().fromBufferAttribute(v, i + 2);
+    const mid = a.clone().add(b).add(c).normalize();
+    const light = 0.72 + mid.y * 0.37;
+    for (const p of [a, b, c])
+      vertex(p.clone().multiplyScalar(0.87 + 0.12 * Math.sin(p.x * 34 + p.y * 21 + p.z * 19)), light);
+    const u = b.clone().sub(a), w = c.clone().sub(a);
+    for (let j = 0; j < 3; j++) {
+      const q = mid.clone().multiplyScalar(0.89 + rng() * 0.21)
+        .addScaledVector(u, rng() - 0.54).addScaledVector(w, rng() - 0.56);
+      const tone = light * (0.51 + rng() * 1.47);
+      vertex(q.clone().addScaledVector(u, -0.44), tone * 0.76);
+      vertex(q.clone().addScaledVector(u, 0.46), tone);
+      vertex(q.clone().addScaledVector(mid, 0.14).addScaledVector(w, 0.58), tone * 1.27);
+    }
+  }
+  base.dispose();
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  g.computeVertexNormals();
+  return g;
+}
+const leaves = foliage();
 
 // Bake small architectural details into a single mesh per landmark.
 class Parts {
@@ -142,9 +181,7 @@ function structure(p, parts, texture, rng) {
     // Short end walls have one narrow window, not a stretched copy of a bay.
     const narrow = (p.id === 'c28' && len < 8.5) || (p.id === 'c9' && (i === 0 || i === 3)) ||
       (p.id === 'c14' && (i === 1 || i === 5));
-    // Reserve the innermost bay for the paired slit windows flanking ROTC's lobby.
-    const innerWing = p.id === 'c14' && (i === 2 || i === 4);
-    const bays = innerWing ? 4 : Math.round(len / (elevation?.[3] ?? 1.78));
+    const bays = windowRuns[p.id]?.[i] ?? Math.round(len / (elevation?.[3] ?? 1.78));
     const w = Math.max(1, bays) / (elevation ? 1 : 2), rows = elevation ? 1 : levels;
     const A = [a[0], 0, a[1]],
       B = [b[0], 0, b[1]],
@@ -398,15 +435,63 @@ function outdoor(p, parts) {
   }
 }
 
-function vegetation(trees, group) {
+function vegetation(trees, group, heightAt) {
   const rng = randomSource(275);
   const clusters = new Map();
-  function add(geo, color, x, y, z, w, h, d) {
+  function add(geo, color, x, y, z, w, h, d, rotation) {
     if (!clusters.has(geo)) clusters.set(geo, []);
-    clusters.get(geo).push([color, x, y, z, w, h, d]);
+    clusters.get(geo).push([color, x, y, z, w, h, d, rotation]);
   }
   const greens = ['#76af62', '#89bc68', '#5a9e6a', '#a5c962', '#69aa66', '#91bf66', '#5f9f54', '#b3cf70'];
-  for (const [x, z, r, avenue] of trees) {
+  function specimen(x, z, r, kind, h) {
+    const ground = heightAt(x, z), pine = kind === 'pine', shrub = kind === 'bush';
+    const needle = kind === 'spire';
+    const palette = pine ? ['#2f5439', '#416842', '#547a3f', '#527336'] :
+      needle ? (r > 0.8 ? ['#244832', '#427533', '#527f38', '#446c2c'] : ['#6b7426', '#949839', '#acaa45', '#56712c']) :
+      shrub ? ['#354f2d', '#4c6c32', '#648338', '#738e47'] :
+      ['#355b35', '#4d723c', '#638439', '#83a04a'];
+    const point = (u, y, v) => new T.Vector3(x + u, ground + y, z + v);
+    function branch(a, b, size) {
+      const dir = b.clone().sub(a), mid = a.clone().lerp(b, 0.5);
+      const rotation = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), dir.clone().normalize());
+      add(stem, pine ? '#624436' : '#4d4034', mid.x, mid.y, mid.z, size, dir.length(), size, rotation);
+    }
+    function crown(u, y, v, w, rise, shade) {
+      add(leaves, palette[shade], x + u, ground + y, z + v, w, rise, w * 0.91);
+    }
+    if (shrub || needle) {
+      crown(0, h * 0.44, 0, r * 0.88, h * 0.55, 0);
+      for (let i = 0; i < 7; i++) {
+        const a = i * 2.4, t = i / 7;
+        const offset = r * (needle ? (1 - t) * 0.52 : 0.49);
+        crown(offset * Math.cos(a), h * (0.3 + 0.41 * t), offset * Math.sin(a),
+          r * (needle ? 0.66 - t * 0.29 : 0.57), h * 0.33, 1 + (i % 3));
+      }
+      return;
+    }
+    const trunk = r * 0.054;
+    branch(point(0, -0.08, 0), point(0, h * 0.47, 0), trunk);
+    branch(point(0, h * 0.46, 0), point(r * 0.09, h * 0.91, 0), trunk * 0.69);
+    const start = rng() * Math.PI;
+    for (let i = 0; i < 10; i++) {
+      const angle = start + 2.4 * i, t = i / 10, a = Math.cos(angle), b = Math.sin(angle);
+      const d = r * (0.69 + rng() * 0.18) * (1 - t * t * 0.91);
+      const y = h * ((pine ? 0.54 : 0.61) + t * (pine ? 0.44 : 0.37) + rng() * 0.055);
+      const elbow = point(a * d * 0.56, y - 0.105 * h, b * d * 0.56);
+      branch(point(0, y - h * 0.26, 0), elbow, trunk * 0.57);
+      branch(elbow, point(a * d, y, b * d), trunk * 0.34);
+      const width = r * (pine ? 0.37 : 0.43), dy = width * (pine ? 0.36 : 0.87);
+      crown(a * d, y, b * d, width, dy, i % 3);
+      for (const s of [-1, 1])
+        crown(a * d + b * width * s * 0.63, y + dy * 0.48, b * d - a * width * s * 0.63,
+          width * 0.64, dy * 0.83, 1 + Math.floor(rng() * 3));
+    }
+  }
+  for (const [x, z, r, avenue, height] of trees) {
+    if (height) {
+      specimen(x, z, r, avenue, height);
+      continue;
+    }
     const pine = !avenue && rng() < 0.28;
     const h = r * (avenue ? 2.35 : 1.8) + 0.35;
     const c = greens[Math.floor(rng() * greens.length)];
@@ -422,12 +507,15 @@ function vegetation(trees, group) {
     }
   }
   for (const [geometry, items] of clusters) {
-    const m = new T.InstancedMesh(geometry, new T.MeshLambertMaterial({ flatShading: true }), items.length);
+    const m = new T.InstancedMesh(geometry, new T.MeshLambertMaterial({
+      flatShading: true, vertexColors: geometry === leaves,
+    }), items.length);
     const obj = new T.Object3D();
-    items.forEach(([col, x, y, z, w, h, d], i) => {
-      obj.position.set(x, y, z);
+    items.forEach(([col, x, y, z, w, h, d, rotation], i) => {
+      obj.position.set(x, geometry === stem || geometry === leaves ? y : y + heightAt(x, z), z);
       obj.scale.set(w, h, d);
-      obj.rotation.y = rng() * 6;
+      if (rotation) obj.quaternion.copy(rotation);
+      else obj.rotation.y = rng() * 6;
       obj.updateMatrix();
       m.setMatrixAt(i, obj.matrix);
       m.setColorAt(i, color.set(col));
@@ -445,6 +533,12 @@ function parkingPaint(parts, spaces) {
     const c = Math.cos(angle), s = Math.sin(angle);
     const point = (u, v) => [center[0] + u * c - v * s, center[1] + u * s + v * c];
     function stripe([x, z], [u, v], width = 0.058) {
+      if (Math.hypot(u - x, v - z) > 0.6) {
+        const mid = [(x + u) / 2, (z + v) / 2];
+        stripe([x, z], mid, width);
+        stripe(mid, [u, v], width);
+        return;
+      }
       const k = width * 0.5 / Math.hypot(u - x, v - z);
       const dx = k * (z - v), dz = k * (u - x);
       const a = [x + dx, -0.015, z + dz], b = [x - dx, -0.015, z - dz];
@@ -463,10 +557,51 @@ function parkingPaint(parts, spaces) {
   }
 }
 
-function parkedCars(cars, spaces) {
+// Low stone borders, tree wells and paver joints are visible from the street.
+// All points follow the same triangulated ground as the parking stripes.
+function landscapeDetails(parts, trees) {
+  function edging(points, width, h, color) {
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i], len = distance(a, b);
+      const angle = Math.atan2(b[1] - a[1], b[0] - a[0]), n = Math.ceil(len / 0.74);
+      for (let j = 0; j < n; j++) {
+        const [x, z] = between(a, b, (j + 0.5) / n);
+        parts.box(color, x, h / 2 - 0.026, z, len / n, h, width, angle);
+      }
+    }
+  }
+  for (const [x,z,r,kind,height] of trees) {
+    if (!height || kind === 'spire') continue;
+    const size = kind === 'bush' ? r * 0.88 : Math.min(0.46, r * 0.34);
+    parts.cylinder('#594f40', x, -0.014, z, size, 0.024);
+  }
+  for (const x of [12, 26]) {
+    for (const z of [-7, -1, 4]) {
+      const a = x - 2.43, b = x + 2.43, u = z - 1.79, v = z + 1.79;
+      edging([[a,u], [b,u], [b,v], [a,v], [a,u]], 0.13, 0.139, '#afa69a');
+    }
+  }
+  edging([[20.9,6.67], [33.08,6.23]], 0.18, 0.142, '#948e85');
+  edging([[7.99,-88.14], [18.06,-88.35]], 0.13, 0.1, '#beb9af');
+  edging([[47.91,-32.98], [52.69,-33.31], [54.39,-33.98]], 0.19, 0.116, '#e0ded4');
+  edging([[-87.84,99.87], [-87.66,96.3], [-87.4,95.55], [-86.8,95], [-86,94.66], [-82,94.33], [-79.15,94.04], [-77.5,93.54], [-76.24,92.8]], 0.18, 0.17, '#bdbbb4');
+  // Paver joints along the southern edge of the plaza beds.
+  for (const [x,z] of [[12,4], [26,4]]) {
+    for (const u of [-1.5, -0.5, 0.5, 1.5])
+      edging([[x + u, z + 1.8], [x + u, z + 2.37]], 0.022, 0.02, '#b0a595');
+  }
+  for (const [x, z, height] of [[-83.37,95.22,4.26], [52.57,-98.96,3.96], [-14.12,58.54,3.45]]) {
+    parts.cylinder('#adaead', x, height / 2, z, 0.049, height);
+    parts.cylinder('#717479', x, height, z, 0.156, 0.18);
+    parts.cylinder('#f6e7d0', x, height - 0.12, z, 0.136, 0.07);
+  }
+}
+
+function parkedCars(cars, spaces, heightAt, trees) {
   const parts = new Parts(),
     rng = randomSource(65);
   parkingPaint(parts, spaces);
+  if (trees) landscapeDetails(parts, trees);
   // Small tapered cabins and wheels keep cars readable at street height.
   const palette = ['#f6f5ef', '#b7bec0', '#373b42', '#262a33', '#f7f6ee', '#f6f4ed', '#737e89'];
   for (const [x, z, a] of cars) {
@@ -498,6 +633,8 @@ function parkedCars(cars, spaces) {
     quad('#394751', p(-0.42, 0.48, -0.89), p(0.42, 0.48, -0.89), p(0.353, roof, rear), p(-0.353, roof, rear));
     box(body, 0, roof, (0.22 + rear) / 2, 0.73, 0.041, 0.25 - rear);
   }
+  for (let i = 0; i < parts.pos.length; i += 3)
+    parts.pos[i + 1] += heightAt(parts.pos[i], parts.pos[i + 2]);
   return parts.mesh();
 }
 
@@ -508,7 +645,13 @@ export function build(campus, links, webgl) {
   const ground = new T.CanvasTexture(canvas);
   ground.colorSpace = T.SRGBColorSpace;
   ground.anisotropy = 4;
-  const field = new T.Mesh(new T.PlaneGeometry(size, size), new T.MeshLambertMaterial({ map: ground }));
+  const { divisions, heightAt, bottom } = createRelief(campus, webgl, size);
+  const surface = new T.PlaneGeometry(size, size, divisions, divisions);
+  const vertices = surface.attributes.position;
+  for (let i = 0; i < vertices.count; i++)
+    vertices.setZ(i, heightAt(vertices.getX(i), -vertices.getY(i)));
+  surface.computeVertexNormals();
+  const field = new T.Mesh(surface, new T.MeshLambertMaterial({ map: ground }));
   field.rotation.x = -Math.PI / 2;
   field.receiveShadow = true;
   field.position.y = -0.03;
@@ -517,7 +660,7 @@ export function build(campus, links, webgl) {
     new T.MeshLambertMaterial({ color: '#dce9cf' })
   );
   surroundings.rotation.x = -Math.PI / 2;
-  surroundings.position.y = -0.15;
+  surroundings.position.y = bottom;
   group.add(field, grove, surroundings);
   const rng = randomSource(65);
   const textures = {},
@@ -544,15 +687,17 @@ export function build(campus, links, webgl) {
       hit.rotation.x = -Math.PI / 2;
       p.objects.push(hit);
     }
+    p.baseHeight = heightAt(...p.pos);
     p.objects.forEach((m) => {
+      m.position.y += p.baseHeight;
       m.userData.place = p;
       group.add(m);
       targets.push(m);
     });
   }
-  let vehicles = parkedCars(cars, spaces);
+  let vehicles = parkedCars(cars, spaces, heightAt, campus.key === 'ns' && trees);
   group.add(vehicles);
-  vegetation(trees, grove);
+  vegetation(trees, grove, heightAt);
   // Keep the new door approach clear of parked cars and trees.
   function refreshAccess(links) {
     const next = terrain(campus, links, !webgl);
@@ -561,14 +706,14 @@ export function build(campus, links, webgl) {
     group.remove(vehicles);
     vehicles.geometry.dispose();
     vehicles.material.dispose();
-    vehicles = parkedCars(next.cars, next.spaces);
+    vehicles = parkedCars(next.cars, next.spaces, heightAt, campus.key === 'ns' && next.trees);
     group.add(vehicles);
     for (const mesh of grove.children) {
       mesh.dispose();
       mesh.material.dispose();
     }
     grove.clear();
-    vegetation(next.trees, grove);
+    vegetation(next.trees, grove, heightAt);
   }
-  return { group, grove, targets, refreshAccess };
+  return { group, grove, targets, refreshAccess, heightAt };
 }

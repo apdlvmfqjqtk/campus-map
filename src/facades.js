@@ -5,20 +5,31 @@ import { randomSource } from './terrain.js';
 // A whole elevation repeats horizontally. Floors are drawn independently.
 export const elevations = {
   c0:  ['#eeeae3', '#5492a4', '#354652', 1.34, 82],
-  c1:  ['#83544b', '#775879', '#312e32', 1.94, 85],
-  c2:  ['#693f3c', '#52495a', '#363237', 1.92, 83],
-  c3:  ['#845a50', '#735876', '#312f39', 1.98, 90],
-  c4:  ['#833e39', '#405875', '#302e32', 1.95, 81],
-  c5:  ['#664946', '#414757', '#393334', 1.98, 83],
-  c6:  ['#8e6558', '#685066', '#3e3432', 1.93, 86],
-  c8:  ['#f0e9df', '#3c6279', '#362e2b', 1.96, 94],
-  c9:  ['#78564e', '#537782', '#e7e5dd', 1.81, 55],
-  c10: ['#896356', '#86aaa3', '#f0f1ed', 1.95, 61],
+  c1:  ['#83544b', '#775879', '#312e32', 1.94, 89],
+  c2:  ['#693f3c', '#52495a', '#363237', 1.92, 89],
+  c3:  ['#845a50', '#735876', '#312f39', 1.98, 94],
+  c4:  ['#833e39', '#405875', '#302e32', 1.95, 84],
+  c5:  ['#664946', '#414757', '#393334', 1.98, 88],
+  c6:  ['#8e6558', '#685066', '#3e3432', 1.93, 82],
+  c8:  ['#f0e9df', '#3c6279', '#362e2b', 1.96, 96],
+  c9:  ['#8a7368', '#537782', '#e7e5dd', 1.81, 50],
+  c10: ['#896356', '#86aaa3', '#f0f1ed', 1.95, 66],
   c11: ['#eae6dd', '#385e73', '#4c889e', 1.72, 76],
-  c12: ['#f0eee5', '#528398', '#474c4d', 1.88, 69],
-  c14: ['#824d40', '#604f66', '#32262b', 2.02, 74],
-  c24: ['#ae6a48', '#477382', '#463936', 2.04, 73],
-  c28: ['#904a41', '#435766', '#423331', 1.98, 47],
+  c12: ['#f0eee5', '#528398', '#474c4d', 1.88, 75],
+  c14: ['#824d40', '#604f66', '#32262b', 2.02, 79],
+  c24: ['#ae6a48', '#477382', '#463936', 2.04, 79],
+  c28: ['#904a41', '#435766', '#423331', 1.98, 43],
+};
+
+// Street-facing runs between corners, indexed by model outline edge.
+// The short return on each wing often has a different rhythm from the front.
+export const windowRuns = {
+  c0: { 0: 30, 2: 28 }, c1: { 0: 15, 1: 9 }, c2: { 2: 15, 3: 7 },
+  c3: { 4: 19, 6: 24 }, c4: { 0: 8, 4: 19 }, c5: { 0: 14, 1: 9, 2: 10 },
+  c6: { 0: 16, 2: 12 }, c8: { 0: 12, 2: 11 }, c9: { 11: 5, 12: 6 },
+  c10: { 1: 7, 7: 7 }, c11: { 0: 11, 5: 8 }, c12: { 0: 11, 2: 11 },
+  c14: { 0: 6, 2: 4, 4: 4, 6: 6 }, c24: { 0: 16, 2: 16 },
+  c28: { 2: 8, 4: 7, 6: 6 },
 };
 
 export function elevationMap({ id, style, levels }) {
@@ -57,7 +68,7 @@ export function elevationMap({ id, style, levels }) {
       const split = (id === 'c6' && i === 2) || (id === 'c4' && floor === levels - 1);
       const w = split ? opening * 0.75 : opening;
       const x = i * 128 + (128 - w) / 2, y = top + (id === 'c2' && floor === levels - 1 ? 29 : 33);
-      const h = id === 'c12' ? 55 : id === 'c28' ? 58 : style === 'dorm' ? 63 : 61;
+      const h = id === 'c12' ? 49 : id === 'c28' ? 53 : style === 'dorm' ? 65 : id === 'c8' ? 68 : 60;
       if (id === 'c2' && floor === levels - 1) paint('#d3bdab', x - 4, y - 4, w + 8, h + 8);
       if (id === 'c8') paint('#b5a192', x - 7, y - 8, w + 14, h + 15);
       paint('#2b2328a0', x - 2, y - 1, w + 4, h + 5);
@@ -83,7 +94,11 @@ export function elevationMap({ id, style, levels }) {
         paint('#12181e52', x, y + 4, w, h - 5);
         for (let j = 6; j < w; j += 5) paint('#30292dcc', x + j, y + 3, 1.55, h - 4);
       }
-      paint('#150e1344', x, y, w, 6);
+      // Shade the reveal and vary blinds independently of the spandrels.
+      paint('#110f1677', x, y, w, 6);
+      paint('#1f1a223d', x, y + 5, 5, h - 5);
+      paint('#ffffec70', x + w - 2, y + 2, 2, h - 2);
+      paint('#e0ddcc', x - 2, y + h, w + 4, 1.6);
       paint('#271f214d', x - 3, y + h + 2, w + 6, 4);
       if (academic || ['c9', 'c10', 'c14'].includes(id)) {
         paint('#29213363', x - 2, y - 2, w + 7, 7);

@@ -1,6 +1,6 @@
 import * as T from '../vendor/three.module.min.js';
 import { categories, METRES } from './campus.js';
-import { distance, inside, clearSegment } from './paths.js';
+import { between, distance, inside, clearSegment } from './paths.js';
 import { build } from './model.js';
 import { frontViews } from './landmarks.js';
 import { getPlan, frameOf, types } from './indoor.js';
@@ -94,7 +94,7 @@ export function createView(select, notify, openPlan, openEntry) {
     if (currentHome) state.scale = homeScale;
     schedule();
   }
-  const project = ([x, z], h = 0) => {
+  const project = ([x, z], h = model.heightAt(x, z)) => {
     const c = Math.cos(state.angle),
       s = Math.sin(state.angle),
       k = state.scale;
@@ -114,7 +114,7 @@ export function createView(select, notify, openPlan, openEntry) {
     state.x = clamp(state.x + dx, -155, 155);
     state.z = clamp(state.z + dz, -129, 129);
     if (exterior) {
-      const [x, y] = project(chosen.pos, chosen.wallHeight / 2);
+      const [x, y] = project(chosen.pos, chosen.baseHeight + chosen.wallHeight / 2);
       if (Math.abs(x - cx) > areaW / 2 || Math.abs(y - cy) > areaH / 2) setExterior(false);
     }
   }
@@ -254,7 +254,7 @@ export function createView(select, notify, openPlan, openEntry) {
       seen.add(p);
       const m = markers.get(p.id),
         focus = chosen === p || hovered === p;
-      const [u, v] = project(p.pos, floor?.place === p ? floor.height : p.height);
+      const [u, v] = project(p.pos, floor?.place === p ? floor.height : p.height + p.baseHeight);
       let x = Math.round(u),
         y = Math.round(v) - (flat ? 0 : 6);
       if (floor?.place === p && floor.plan?.rooms.length)
@@ -421,7 +421,7 @@ export function createView(select, notify, openPlan, openEntry) {
           : label.endsWith('↑')
             ? chosen.levels
             : Number(numbers.at(-1));
-      const height = Math.max(
+      const height = chosen.baseHeight + Math.max(
         0.32,
         (Math.min(chosen.levels, end) / chosen.levels) * chosen.wallHeight - 0.06
       );
@@ -482,7 +482,7 @@ export function createView(select, notify, openPlan, openEntry) {
     layout();
     setExterior(true);
     const [x, z, angle, tilt, span] = frontViews[chosen.id];
-    const shift = (chosen.height * 0.49) / Math.tan(tilt);
+    const shift = (chosen.height * 0.49 + chosen.baseHeight) / Math.tan(tilt);
     animate({
       x: x - Math.sin(angle) * shift,
       z: z - Math.cos(angle) * shift,
@@ -522,7 +522,8 @@ export function createView(select, notify, openPlan, openEntry) {
     const k = close
       ? Math.min(23, areaW / 33, areaH / 25)
       : Math.min(13, Math.max(homeScale * 1.6, Math.min(areaW / 79, areaH / 54)));
-    const shift = close ? 3.4 : flat ? 0 : (p.height * 0.4 + 1) / Math.tan(tilt);
+    const shift = flat ? 0 : (close ? 3.4 : (p.height * 0.4 + 1) / Math.tan(tilt)) +
+      p.baseHeight / Math.tan(tilt);
     const target = close ? entry.point : p.pos;
     animate({
       x: target[0] - Math.sin(angle) * shift,
@@ -539,7 +540,7 @@ export function createView(select, notify, openPlan, openEntry) {
       tilt = flat ? topDown : 1.22;
     const bounds = route.points.map(([x, z]) => [
       x * Math.cos(angle) - z * Math.sin(angle),
-      x * Math.sin(angle) + z * Math.cos(angle),
+      x * Math.sin(angle) + z * Math.cos(angle) - model.heightAt(x, z) / Math.tan(tilt),
     ]);
     const [u, v] = [0, 1].map((i) => bounds.map((p) => p[i]));
     const mx = (Math.min(...u) + Math.max(...u)) / 2,
@@ -559,6 +560,14 @@ export function createView(select, notify, openPlan, openEntry) {
   }
   function showRoute(path) {
     route = path;
+    if (path && campus.key === 'ns') {
+      const points = [path.points[0]];
+      for (const b of path.points.slice(1)) {
+        const a = points.at(-1), n = Math.max(1, Math.ceil(distance(a, b) / 2));
+        for (let i = 1; i <= n; i++) points.push(between(a, b, i / n));
+      }
+      route = { ...path, points };
+    }
     svg.replaceChildren();
     endpoints.forEach((e) => e.remove());
     endpoints.length = 0;

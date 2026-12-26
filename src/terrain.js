@@ -1,5 +1,6 @@
 import { rect, roadSurfaces } from './campus.js';
 import { distance, between, closest, inside } from './paths.js';
+import { forecourts } from './plantings.js';
 import { surfaceLayout } from './paving.js';
 
 export function randomSource(seed) {
@@ -33,7 +34,7 @@ export function parkingSpaces(campus, links) {
 }
 
 // Anchor the grain to the world, including where two asphalt shapes overlap.
-function asphaltPattern(ctx, scale) {
+function asphaltPattern(ctx, scale, glocal) {
   const tile = document.createElement('canvas');
   tile.width = tile.height = 128;
   const surface = tile.getContext('2d');
@@ -41,9 +42,9 @@ function asphaltPattern(ctx, scale) {
   const rng = randomSource(521);
   for (let i = 0; i < pixels.data.length; i += 4) {
     const n = Math.round((rng() + rng() - 1) * 8);
-    pixels.data[i] = 145 + n;
-    pixels.data[i + 1] = 158 + n;
-    pixels.data[i + 2] = 161 + n;
+    pixels.data[i] = (glocal ? 116 : 145) + n;
+    pixels.data[i + 1] = (glocal ? 122 : 158) + n;
+    pixels.data[i + 2] = (glocal ? 126 : 161) + n;
     pixels.data[i + 3] = 255;
   }
   surface.putImageData(pixels, 0, 0);
@@ -208,8 +209,9 @@ export function terrain(campus, links, flat = false, spaces = parkingSpaces(camp
     for (let i = -11; i <= 7; i += 3) block(19, i, 32, 0.08, '#d5d3c8');
     for (const x of [12, 26]) for (const z of [-7, -1, 4]) {
       block(x, z, 5, 3.9, '#d7d8c9');
-      block(x, z, 4.4, 3.3, '#a6ce88');
+      block(x, z, 4.74, 3.48, '#789752');
     }
+    block(22.15, 4.31, 2.72, 1.67, '#7d9853');
     const fountain = campus.places.find((p) => p.style === 'fountain');
     disk(...fountain.pos, 5.3, '#e7dfc8');
     ring(...fountain.pos, 4.5, '#f7f2e7', 1.4);
@@ -223,7 +225,7 @@ export function terrain(campus, links, flat = false, spaces = parkingSpaces(camp
   const curb = '#d8dace';
   for (const { points, width } of asphalt) line(points, curb, width + 0.55);
   for (const area of areas) line(area, curb, 0.55, true);
-  const mix = asphaltPattern(ctx, scale);
+  const mix = asphaltPattern(ctx, scale, campus.key === 'ns' && !flat);
   for (const { points, width } of asphalt) line(points, mix, width);
   for (const area of areas) fill(area, mix);
 
@@ -411,9 +413,19 @@ export function terrain(campus, links, flat = false, spaces = parkingSpaces(camp
     }
     return true;
   };
-  const trees = [],
+  const beds3D = campus.key === 'ns' ? forecourts(campus, links, spaces) : [];
+  const specimens = beds3D.filter(([, , , kind]) => kind !== 'bush');
+  const trees = [...beds3D],
     taken = new Set();
   function tree(x, z, r, avenue = false, planted = false) {
+    // Leave the open lawns beside the Bio Center and Humanities approach
+    // to the hand-placed trees instead of scattering a second canopy there.
+    if (specimens.length && (
+      (x > -88 && x < -76 && z > 90 && z < 99) ||
+      (x > -60 && x < -54 && z > 57 && z < 67) ||
+      specimens.some(([u, v, radius]) =>
+        Math.abs(x - u) < r + radius && Math.hypot(u - x, v - z) < (r + radius) * 0.88)
+    )) return;
     if (!planted && !clear(x, z, r * 0.64)) return;
     const key = Math.floor(x / 2.1) + ',' + Math.floor(z / 2.1);
     if (taken.has(key)) return;
@@ -436,8 +448,11 @@ export function terrain(campus, links, flat = false, spaces = parkingSpaces(camp
       [72.6, -75.48, 0.78], [74.7, -75.5, 0.9], [76.8, -75.56, 0.75],
       [78.9, -75.59, 0.9], [81, -75.63, 0.83],
     ];
-    // These six stone-edged planters are already drawn on the library plaza.
-    for (const x of [12, 26]) for (const z of [-7, -1, 4]) plantings.push([x, z, 1.22]);
+    for (const [x, z, r, kind] of beds3D) {
+      disk(x, z, kind === 'bush' ? r : Math.min(0.49, r * 0.6), '#625747');
+      disk(x, z, r * 0.84, '#21462231');
+      if (flat) disk(x, z, r, kind === 'pine' ? '#467357' : kind === 'spire' ? '#93ab4b' : '#71974e');
+    }
     for (const [x, z, r] of plantings) {
       if (links.every(([a, b]) => distance([x, z], closest([x, z], a, b)) > r + 0.65))
         tree(x, z, r, true, true);

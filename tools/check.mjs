@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { nonsan, daejeon, findFacility, rect, METRES, roadSurfaces } from '../src/campus.js';
+import { createRelief } from '../src/relief.js';
+import { forecourts } from '../src/plantings.js';
 import { parkingSpaces } from '../src/terrain.js';
 import { parkingArea } from '../src/parking.js';
 import { surfaceLayout } from '../src/paving.js';
@@ -262,6 +264,43 @@ for (const campus of [ns, daejeon()]) {
   assert.throws(() => check([manual, manual]));
   assert.throws(() => check([{ ...manual, point: [Infinity, 0] }]));
   console.log('Door placement, automatic selection, manual routing and exclusions OK');
+}
+
+{
+  const { heightAt } = createRelief(ns);
+  const { links } = network(ns), spaces = parkingSpaces(ns, links);
+  const { asphalt } = surfaceLayout(ns);
+  const buildings = ns.places.filter((p) => p.levels);
+  assert.equal(buildings.length, 17);
+  assert.equal(createRelief(ns, false).heightAt(7, -94), 0);
+  assert.equal(createRelief(daejeon()).heightAt(7, -94), 0);
+  assert(heightAt(7, -94) > heightAt(95, -9));
+  for (const p of buildings) {
+    const base = heightAt(...p.pos);
+    for (const point of [...p.outline, ...p.entries.map((e) => e.point)])
+      assert(Math.abs(heightAt(...point) - base) < 1e-4, p.id + ' uneven foundation');
+  }
+  for (const { center: [x, z] } of spaces) {
+    const rise = Math.hypot(heightAt(x + 0.15, z) - heightAt(x, z), heightAt(x, z + 0.15) - heightAt(x, z));
+    assert(rise / 0.15 < 0.07, 'excessive grade at stall ' + [x,z]);
+  }
+  const beds = forecourts(ns, links, spaces);
+  const near = (p, a, b) => distance(p, closest(p, a, b));
+  assert(beds.some(([x, z]) => z > 0 && z < 6 && x > 23 && x < 29));
+  assert(beds.some(([x, z]) => z < -88 && z > -90 && x > 8 && x < 16));
+  for (const [x, z] of beds) {
+    const p = [x, z];
+    assert(Number.isFinite(heightAt(x, z)));
+    assert(!buildings.some((b) => inside(p, b.outline)));
+    assert(!links.some(([a, b]) => near(p, a, b) < 0.8));
+    assert(!asphalt.some(({ width, points }) =>
+      points.slice(1).some((b, i) => near(p, points[i], b) < width / 2 + 0.15)));
+    assert(!spaces.some(({ outline }) => inside(p, outline)));
+  }
+  const [x,z] = beds[0];
+  assert(!forecourts(ns, [...links, [[x-1,z], [x+1,z]]], spaces)
+    .some(([u,v]) => u === x && v === z), 'clear replanted door approach');
+  console.log('17 graded pads,', spaces.length, 'stalls and', beds.length, 'forecourt plantings OK');
 }
 
 const buildings = [...ns.places, ...daejeon().places].filter((p) => p.levels);

@@ -18,6 +18,8 @@
 
 글로컬캠퍼스 17개 건물에 [건양대학교 캠퍼스투어](https://www.konyang.ac.kr/cyber/) 사진과 [네이버 지도 교내 거리뷰](https://map.naver.com/p/search/건양대학교%20글로컬캠퍼스?c=15.73,0,0,0,adh&p=59leJRFTbWHCwR4tzi4VNw,160,10,80,Float)(2025년 9월 촬영)를 참고했습니다. 창문, 간판, 계단과 지붕을 단순화한 모델로 가려진 부분과 세부 치수는 추정했습니다. 거리뷰 이미지는 포함하지 않습니다.
 
+논산 3D 지면은 [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)의 [Terrarium 표고 타일](https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/6988/3211.png)을 표본 추출해 만들었습니다. 원자료는 [Mapzen의 출처 안내](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)에 따른 USGS SRTM입니다. 지면은 약 43.6m 간격의 표고를 바탕으로 건물 기초와 계단참을 평탄하게 하고 주차열 주변 경사를 완화했습니다. 나무와 옥상이 표고에 섞일 수 있어 각 건물의 기준 높이와 수목 위치, 창 간격, 현관 깊이는 거리뷰를 참고한 추정치입니다. 실측 경사와 다를 수 있으며 길찾기 거리는 평면 기준입니다.
+
 의료공학관 안뜰은 양옆 주차열과 중앙 통로를 구분하고, 현암학사 안뜰과 학군단 안쪽 현관을 보행로에 연결했습니다. 봉소학사 끝의 장애인 주차 표시와 건양회관 앞 주차열도 반영했습니다. 주차 칸과 차량은 사진에 맞춘 예시이며 실시간 주차 정보나 공식 수용 대수를 나타내지 않습니다.
 
 ## 논산 글로컬캠퍼스 2D 보행로 비교
