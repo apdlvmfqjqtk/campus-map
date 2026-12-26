@@ -1,5 +1,6 @@
 import { rect, roadSurfaces } from './campus.js';
 import { distance, between, closest, inside } from './paths.js';
+import { surfaceLayout } from './paving.js';
 
 export function randomSource(seed) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -29,6 +30,26 @@ export function parkingSpaces(campus, links) {
     }
   }
   return spaces;
+}
+
+// Anchor the grain to the world, including where two asphalt shapes overlap.
+function asphaltPattern(ctx, scale) {
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = 128;
+  const surface = tile.getContext('2d');
+  const pixels = surface.createImageData(tile.width, tile.height);
+  const rng = randomSource(521);
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    const n = Math.round((rng() + rng() - 1) * 8);
+    pixels.data[i] = 145 + n;
+    pixels.data[i + 1] = 158 + n;
+    pixels.data[i + 2] = 161 + n;
+    pixels.data[i + 3] = 255;
+  }
+  surface.putImageData(pixels, 0, 0);
+  const pattern = ctx.createPattern(tile, 'repeat');
+  pattern.setTransform(new DOMMatrix().scale(1 / scale));
+  return pattern;
 }
 
 export function terrain(campus, links, flat = false, spaces = parkingSpaces(campus, links)) {
@@ -180,35 +201,41 @@ export function terrain(campus, links, flat = false, spaces = parkingSpaces(camp
     disk(...fountain.pos, 5.3, '#e7dfc8');
     ring(...fountain.pos, 4.5, '#f7f2e7', 1.4);
   }
-  const roads = roadSurfaces(campus);
-  for (const { points, width } of roads) {
-    if (width >= 3) line(points, '#b7c6ad', width + 2.25);
+  const { roads, asphalt, paths, areas, beds } = surfaceLayout(campus);
+  for (const { points, width } of paths) line(points, '#f8f5ea', width);
+  for (const pair of links) line(pair, '#f8f5ea', 1.55);
+
+  // Lay every curb down first. The common wearing course hides all internal
+  // edges, even where a driveway crosses several lots or apron polygons.
+  const curb = '#d8dace';
+  for (const { points, width } of asphalt) line(points, curb, width + 0.55);
+  for (const area of areas) line(area, curb, 0.55, true);
+  const mix = asphaltPattern(ctx, scale);
+  for (const { points, width } of asphalt) line(points, mix, width);
+  for (const area of areas) fill(area, mix);
+
+  for (const { points, width, walkable } of asphalt) {
+    if (width < 3.8) continue;
+    ctx.setLineDash(walkable ? [1.8, 2.2] : []);
+    line(points, walkable ? '#f7f6eb' : '#f4dfaa', walkable ? 0.15 : 0.26);
+    ctx.setLineDash([]);
   }
-  for (const { points, width } of roads) {
-    if (width >= 3) line(points, '#faf9f1', width + 1.95);
-  }
-  for (const { outline } of campus.parking) {
-    line(outline, '#f0efdf', 0.74, true);
-    fill(outline, '#a7bcbc');
-    line(outline, '#819d9d', 0.15, true);
+  for (const bed of beds) {
+    line(bed, '#daddcc', 0.35, true);
+    fill(bed, '#86ae72');
   }
   const cars = [];
   for (const { center, outline, angle } of spaces) {
-    fill(outline, '#93a8ac');
-    line(outline, '#eff6ee', 0.115, true);
-    if (rng() > 0.46) continue;
+    // A stall is paint on the pavement. No secondary slab or border.
+    line(outline, '#faf9ed', 0.13, true);
+    if (rng() > (campus.key === 'ns' && center[1] < -75 ? 0.2 : 0.41)) continue;
     cars.push([...center, angle]);
-    fill(rect(...center, 1, 2.1, angle), '#728c96');
+    fill(rect(...center, 1, 2.1, angle), '#6f818c');
   }
-  for (const { points, width } of roads) if (width < 3) line(points, '#faf9f1', width + 0.28);
-  for (const pair of links) line(pair, '#faf9f1', 1.55);
-  for (const { points, width, walkable } of roads)
-    if (width >= 2) line(points, !walkable ? '#bbc5ca' : width >= 3 ? '#b4bec2' : '#d8d9d3', width);
-  for (const { points, width, walkable } of roads) {
-    if (width < 3.8) continue;
-    ctx.setLineDash(walkable ? [1.8, 2.2] : []);
-    line(points, walkable ? '#f9f8f0' : '#f4dfaa', walkable ? 0.14 : 0.26);
-    ctx.setLineDash([]);
+  if (campus.key === 'ns') {
+    // Stop bar and short edge marking in front of Hyeonam.
+    line([[76.7, -73.23], [76.8, -68.92]], '#fbf9ed', 0.68);
+    line([[64.8, -72.7], [64.9, -72.05], [82.2, -72.56]], '#f5f4e5', 0.16);
   }
   const crossings =
     campus.key === 'ns'
@@ -334,8 +361,8 @@ export function terrain(campus, links, flat = false, spaces = parkingSpaces(camp
   };
   const trees = [],
     taken = new Set();
-  function tree(x, z, r, avenue = false) {
-    if (!clear(x, z, r * 0.64)) return;
+  function tree(x, z, r, avenue = false, planted = false) {
+    if (!planted && !clear(x, z, r * 0.64)) return;
     const key = Math.floor(x / 2.1) + ',' + Math.floor(z / 2.1);
     if (taken.has(key)) return;
     taken.add(key);
@@ -345,6 +372,21 @@ export function terrain(campus, links, flat = false, spaces = parkingSpaces(camp
       disk(x, z, r, avenue ? '#7dae65' : '#7eac76');
       disk(x - 0.14 * r, z + 0.13 * r, r * 0.81, avenue ? '#a1c77b' : '#94be86');
     }
+  }
+  if (campus.key === 'ns') {
+    // Keep trees clear of approaches, including user-placed doors.
+    const plantings = [
+      [20.9, -83, 1.25], [23.15, -82.9, 1.08], [25.8, -82.66, 0.72],
+      [28.1, -82.52, 0.7], [30.25, -82.27, 0.65], [32.5, -82.14, 0.6],
+      [34.5, -82, 0.55], [42.7, -83.5, 0.74], [45.2, -83.7, 0.8], [47, -83.65, 1.1],
+      [72.6, -75.48, 0.78], [74.7, -75.5, 0.9], [76.8, -75.56, 0.75],
+      [78.9, -75.59, 0.9], [81, -75.63, 0.83],
+    ];
+    for (const [x, z, r] of plantings) {
+      if (links.every(([a, b]) => distance([x, z], closest([x, z], a, b)) > r + 0.65))
+        tree(x, z, r, true, true);
+    }
+    for (let z = -95; z < -85; z += 2.6) tree(20.25, z, 1.62, true);
   }
   for (const { width, points } of roads) {
     if (width < 3) continue;
@@ -368,6 +410,9 @@ export function terrain(campus, links, flat = false, spaces = parkingSpaces(camp
           [-52, -56, 23, 30],
           [-36, -39, 23, 24],
           [-22, -7, 13, 10],
+          [22, -71, 25, 6],
+          [1, -62, 10, 14],
+          [47, -69, 11, 5],
           [1, -127, 93, 29],
           [110, -97, 49, 40],
           [143, -63, 46, 26],
@@ -377,6 +422,9 @@ export function terrain(campus, links, flat = false, spaces = parkingSpaces(camp
           [-69, 110, 33, 15],
           [34, 121, 24, 19],
           [93, 94, 33, 21],
+          [-6, -77, 9, 5],
+          [22, -67, 30, 7],
+          [21, -90, 3, 9],
         ]
       : [
           [50, -115, 90, 29],

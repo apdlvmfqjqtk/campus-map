@@ -89,6 +89,7 @@
 | --- | --- |
 | `src/campus.js` | 건물, 출입 지점, 시설, 관련 학과, 캠퍼스 도로와 배치 |
 | `src/parking.js` | 논산 주차장 외곽, 주차 줄의 양 끝 좌표, 지도 축척에 따른 면적 계산 |
+| `src/paving.js` | 도로와 주차장을 잇는 포장면, 생활관 앞 식재대 및 보행로 구분 |
 | `src/model.js`, `src/landmarks.js`, `src/terrain.js` | 건물별 외관, 수목, 도로, 운동장, 주차장 모델링 |
 | `src/studio.js`, `studio.css` | 실내 편집기 화면 및 입력 처리 |
 | `src/indoor.js`, `src/blueprint.js`, `src/indoor-model.js` | 예시 배치, 유효성 검사, 저장, 2D 및 3D 도면 |

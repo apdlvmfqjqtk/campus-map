@@ -1,4 +1,5 @@
-import { defaultEntries, METRES, roadSurfaces } from './campus.js';
+import { defaultEntries, METRES } from './campus.js';
+import { surfaceLayout } from './paving.js';
 import { approach, between, closest, distance, inside, network } from './paths.js';
 import { icon } from './icons.js';
 import { escapeText as esc } from './blueprint.js';
@@ -164,23 +165,14 @@ export function createEntryEditor(onSaved) {
     unproject = (x, y) => [(x - x0) / k, (y - z0) / k];
     const pts = (arr) => arr.map((a) => project(a).join(',')).join(' ');
     let s = '<rect width="100%" height="100%" fill="#e4efdf"/>';
-    for (const lot of campus.parking)
-      s += '<polygon points="' + pts(lot.outline) + '" fill="#bfdbd8" stroke="#7bacac"/>';
-    for (const road of roadSurfaces(campus)) {
-      s +=
-        '<polyline points="' +
-        pts(road.points) +
-        '" fill="none" stroke="#fdfcf6" stroke-linejoin="round" stroke-linecap="round" stroke-width="' +
-        (road.width + 0.4) * k +
-        '"/>';
-      if (road.width >= 3)
-        s +=
-          '<polyline points="' +
-          pts(road.points) +
-          '" fill="none" stroke="#bdcbd1" stroke-linejoin="round" stroke-linecap="round" stroke-width="' +
-          (road.width - 0.38) * k +
-          '"/>';
-    }
+    const { paths, asphalt, areas, beds } = surfaceLayout(campus);
+    const stroke = ({ points, width }, color) =>
+      '<polyline points="' + pts(points) + '" fill="none" stroke="' + color +
+      '" stroke-linejoin="round" stroke-linecap="round" stroke-width="' + width * k + '"/>';
+    for (const road of paths) s += stroke(road, '#fdfcf6');
+    for (const road of asphalt) s += stroke(road, '#bdcbd1');
+    for (const area of areas) s += '<polygon points="' + pts(area) + '" fill="#bdcbd1"/>';
+    for (const bed of beds) s += '<polygon points="' + pts(bed) + '" fill="#aaca9f"/>';
     for (const q of campus.places.filter((q) => q.levels && q !== p)) {
       const [u, v] = project(q.pos);
       s += '<polygon points="' + pts(q.outline) + '" fill="#cfdbd9" stroke="#bdccc9"/>';

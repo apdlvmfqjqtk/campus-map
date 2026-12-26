@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { nonsan, daejeon, findFacility, rect, METRES, roadSurfaces } from '../src/campus.js';
 import { parkingSpaces } from '../src/terrain.js';
 import { parkingArea } from '../src/parking.js';
+import { surfaceLayout } from '../src/paving.js';
 import { network, inside, between, distance, closest, clearSegment, approach } from '../src/paths.js';
 import { snapEntry, validateEntries } from '../src/entrances.js';
 import assert from 'node:assert/strict';
@@ -75,14 +76,48 @@ console.log(sourceRoads.length, 'original segments,', walkIds.size, 'numbered wa
   const spaces = parkingSpaces(ns, links);
   const aisles = roadSurfaces(ns).concat(links.map((points) => ({ points, width: 1.55 })));
   const blocks = ns.places.filter((p) => p.levels || p.type === 'sport');
+  const { asphalt, areas, beds } = surfaceLayout(ns);
+  const islands = beds.map((outline) => ({ outline }));
+  for (const outline of areas) {
+    for (const [i, a] of outline.entries())
+      assert(clearSegment(a, outline[(i + 1) % outline.length], blocks), 'Paving enters a building or pitch');
+  }
+  for (const { points } of aisles)
+    for (let i = 1; i < points.length; i++)
+      assert(clearSegment(points[i - 1], points[i], islands), 'Planting blocks an approach');
+
+  // Cross the former gaps between drives, bays and entrance aprons.
+  const paved = (p) => !beds.some((bed) => inside(p, bed)) && (
+    areas.some((area) => inside(p, area)) ||
+    asphalt.some(({ points, width }) => points.some((b, i) =>
+      i && distance(p, closest(p, points[i - 1], b)) <= width / 2))
+  );
+  for (const corridor of [
+    [[-6, -85], [7, -84], [15.5, -83], [22, -80.4], [38, -79], [52, -77], [61, -73], [69, -73]],
+    [[2.8, -76.4], [2.2, -82.5], [7, -85], [7, -88]],
+    [[49.4, -91], [69, -91]],
+    [[58, -98], [58, -83], [54, -77], [58.4, -73]],
+    [[-77, 46], [-60, 46.4], [-50, 46.2], [-49, 60]],
+    [[31, 33], [36.8, 41.5], [54, 41]],
+    [[66, 10], [77, 8], [96, 8]],
+  ]) {
+    for (let i = 1; i < corridor.length; i++) {
+      const a = corridor[i - 1], b = corridor[i], steps = Math.ceil(distance(a, b) * 5);
+      for (let j = 0; j <= steps; j++) {
+        const p = between(a, b, j / steps);
+        assert(paved(p), 'Break in asphalt at ' + p);
+      }
+    }
+  }
+  console.log('Continuous Glocal forecourts and unobstructed planted islands OK');
   assert.equal(parkingArea(rect(0, 0, 10, 20, 0.3), 2), 800);
   for (const lot of ns.parking) {
-    const others = blocks.concat(ns.parking.filter((other) => other !== lot));
+    const others = islands.concat(ns.parking.filter((other) => other !== lot));
     assert(spaces.some((space) => space.lot === lot), lot.name + ' lacks parking spaces');
     assert(parkingArea(lot.outline, METRES) > 0);
     for (const [i, a] of lot.outline.entries())
       assert(clearSegment(a, lot.outline[(i + 1) % lot.outline.length], others), lot.name + ' overlaps a facility');
-    assert(others.every((p) => !inside(p.outline[0], lot.outline)), lot.name + ' contains a facility');
+    assert(others.concat(blocks).every((p) => !inside(p.outline[0], lot.outline)), lot.name + ' contains a facility');
   }
   const vehicles = [];
   for (const { lot, center, outline, angle } of spaces) {
