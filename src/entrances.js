@@ -1,4 +1,4 @@
-import { defaultEntries, METRES } from './campus.js';
+import { defaultEntries, METRES, roadSurfaces } from './campus.js';
 import { approach, between, closest, distance, inside, network } from './paths.js';
 import { icon } from './icons.js';
 import { escapeText as esc } from './blueprint.js';
@@ -67,9 +67,18 @@ export function validateEntries(campus, p, data) {
       throw Error('출입문 이름과 위치를 확인하세요.');
     const { name, enabled } = e;
     // ROTC moved with its forecourt. Preserve old wall pins, including exported JSON.
-    const point = p.id === 'c14' && distance(e.point, [-80, -75]) < distance(e.point, p.pos)
+    let point = p.id === 'c14' && distance(e.point, [-80, -75]) < distance(e.point, p.pos)
       ? [p.pos[0] + (e.point[0] + 80), p.pos[1] + (e.point[1] + 75)]
       : e.point;
+    // The old Bio Center occupied the car park. Rebase its saved wall pins
+    // once, preserving each pin's position relative to the same facade.
+    if (p.id === 'c24' && point[1] < 104.5) {
+      const dx = point[0] + 102, dz = point[1] - 96;
+      const c = Math.cos(-0.28), s = Math.sin(-0.28);
+      point = distance(point, [-100.7, 90.7]) < 0.001
+        ? p.door
+        : [p.pos[0] + dx * c - dz * s, p.pos[1] + dx * s + dz * c];
+    }
     const manual = !defaults.some((d) => distance(d.point, point) < 0.001);
     if ((manual && wall(p, point).d > 1) || campus.places.some((b) => b.levels && inside(point, b.outline)))
       throw Error('건물 외벽을 눌러 출입문을 다시 배치하세요.');
@@ -155,26 +164,9 @@ export function createEntryEditor(onSaved) {
     unproject = (x, y) => [(x - x0) / k, (y - z0) / k];
     const pts = (arr) => arr.map((a) => project(a).join(',')).join(' ');
     let s = '<rect width="100%" height="100%" fill="#e4efdf"/>';
-    for (const [x, z, w, d, a] of campus.parking) {
-      const [u, v] = project([x, z]);
-      s +=
-        '<rect x="' +
-        (u - (w * k) / 2) +
-        '" y="' +
-        (v - (d * k) / 2) +
-        '" width="' +
-        w * k +
-        '" height="' +
-        d * k +
-        '" fill="#d0dcd8" transform="rotate(' +
-        (a * 180) / Math.PI +
-        ' ' +
-        u +
-        ' ' +
-        v +
-        ')"/>';
-    }
-    for (const road of campus.roads) {
+    for (const lot of campus.parking)
+      s += '<polygon points="' + pts(lot.outline) + '" fill="#bfdbd8" stroke="#7bacac"/>';
+    for (const road of roadSurfaces(campus)) {
       s +=
         '<polyline points="' +
         pts(road.points) +

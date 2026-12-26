@@ -1,6 +1,7 @@
 import { METRES } from './campus.js';
-import { closest, distance, network } from './paths.js';
-import { terrain } from './terrain.js';
+import { closest, distance, inside, network } from './paths.js';
+import { parkingSpaces, terrain } from './terrain.js';
+import { parkingArea } from './parking.js';
 
 // Label offsets in scene units. Leaders point to the actual geometry, never move the paths.
 const badges = {
@@ -31,11 +32,12 @@ const badges = {
   32: [-21, 0],
   33: [117, -5],
   34: [-56, 37],
+  35: [-86, 93],
 };
 const labels = {
   c5: [87, -10.8],
   c12: [-20, -93],
-  c24: [-102, 102.8],
+  c24: [-98, 110],
   c25: [17, 99],
   c26: [131, -32],
   c27: [-150, 63],
@@ -52,7 +54,10 @@ const ink = '#163341',
   orange = '#e8580d',
   violet = '#763abc';
 const scale = 10;
-function drawMap(canvas, base, campus, links, original, numbers, selected) {
+function lotSize(lot) {
+  return '약 ' + parkingArea(lot.outline, METRES).toLocaleString('ko-KR') + '㎡ · 통로 포함';
+}
+function drawMap(canvas, base, campus, links, original, numbers, selected, parking, selectedLot) {
   const c = canvas.getContext('2d');
   c.setTransform(scale, 0, 0, scale, 1640, 1220);
   c.lineCap = c.lineJoin = 'round';
@@ -98,6 +103,15 @@ function drawMap(canvas, base, campus, links, original, numbers, selected) {
     c.roundRect(x, z, w, h, 3.6);
     c.fillStyle = '#ffffffee';
     c.fill();
+  }
+  const parkingColor = '#087b63';
+  if (parking) {
+    for (const lot of campus.parking) {
+      const active = lot === selectedLot;
+      line([...lot.outline, lot.outline[0]], active ? '#004639' : parkingColor, active ? 0.9 : 0.37);
+      c.fillStyle = active ? '#02ad79a6' : '#34cfab59';
+      c.fill();
+    }
   }
   const added = campus.roads.filter((r) => r.walkId);
   const active = new Set(campus.roads.filter((r) => r.walkable && !r.walkId).map((r) => r.points));
@@ -172,9 +186,10 @@ function drawMap(canvas, base, campus, links, original, numbers, selected) {
 
   panel(-158, -116, 66, 29);
   label('건양대학교  ·  논산 글로컬캠퍼스', -153, -109, 3.49, '#007657', 760, 0, 'left');
-  label(original ? '원본 도로망' : '2D 보행로 지도', -153, -100, 6.7, ink, 830, 0, 'left');
+  const title = selectedLot ? selectedLot.name : original ? '원본 도로망' : '2D 보행로 지도';
+  label(title, -153, -100, selectedLot ? 5.3 : 6.7, ink, 830, 0, 'left');
   label(
-    original
+    selectedLot ? lotSize(selectedLot) : original
       ? '최초 roads.json 기준'
       : selected
         ? '추가 보행로 ' + selected + '번 선택'
@@ -187,7 +202,7 @@ function drawMap(canvas, base, campus, links, original, numbers, selected) {
     0,
     'left'
   );
-  const z = original ? 99 : 72;
+  const z = (original ? 99 : 72) - (parking ? 9 : 0);
   panel(96, z, 62, 124 - z);
   function key(y, color, name, dash) {
     line(
@@ -203,6 +218,15 @@ function drawMap(canvas, base, campus, links, original, numbers, selected) {
   }
   key(z + 7, blue, '원본 길 · 보행 경로');
   key(z + 16, grey, '원본 길 · 길찾기 제외');
+  if (parking) {
+    const y = z + (original ? 25 : 52);
+    c.fillStyle = '#7bd3b9';
+    c.fillRect(101, y - 1.8, 11, 3.6);
+    c.strokeStyle = parkingColor;
+    c.lineWidth = 0.36;
+    c.strokeRect(101, y - 1.8, 11, 3.6);
+    label('주차장 추정 범위', 116, y, 3.52, ink, 660, 0, 'left');
+  }
   if (!original) {
     key(z + 25, orange, '추가 보행로');
     key(z + 34, violet, '자동 연결선', [1, 1.4]);
@@ -221,25 +245,25 @@ function drawMap(canvas, base, campus, links, original, numbers, selected) {
   const len = 100 / METRES;
   line(
     [
-      [-154, 116],
-      [-154, 118],
-      [len - 154, 118],
-      [len - 154, 116],
+      [-154, 121],
+      [-154, 123],
+      [len - 154, 123],
+      [len - 154, 121],
     ],
     ink,
     0.67
   );
   line(
     [
-      [len / 2 - 154, 116],
-      [len / 2 - 154, 118],
+      [len / 2 - 154, 121],
+      [len / 2 - 154, 123],
     ],
     ink,
     0.67
   );
-  label('0', -154, 112.7, 3.1, ink, 700, 1);
-  label('50', len / 2 - 154, 112.7, 3.1, ink, 700, 1);
-  label('약 100 m', len - 154, 112.7, 3.1, ink, 700, 1);
+  label('0', -154, 117.7, 3.1, ink, 700, 1);
+  label('50', len / 2 - 154, 117.7, 3.1, ink, 700, 1);
+  label('약 100 m', len - 154, 117.7, 3.1, ink, 700, 1);
   c.resetTransform();
 }
 
@@ -256,6 +280,7 @@ export function setupWalkReview(campus) {
     pen = false,
     drag,
     zoom = 1,
+    selectedLot = null,
     selected = 0;
 
   function inkStroke(points) {
@@ -275,12 +300,13 @@ export function setupWalkReview(campus) {
   function render() {
     if (!base) return;
     updateTip();
-    drawMap(canvas, base, campus, links, original, control('ids').checked, selected);
+    drawMap(canvas, base, campus, links, original, control('ids').checked, selected, control('parking').checked, selectedLot);
     for (const points of strokes) inkStroke(points);
     control('undo').disabled = !strokes.length;
   }
   function mode(isOriginal) {
     original = isOriginal;
+    selectedLot = null;
     selected = 0;
     control('current').setAttribute('aria-pressed', !original);
     control('original').setAttribute('aria-pressed', original);
@@ -305,6 +331,14 @@ export function setupWalkReview(campus) {
     updateTip();
   }
   function updateTip() {
+    if (!pen && selectedLot) {
+      control('tip').textContent = selectedLot.name + ' 주차장 · ' + lotSize(selectedLot) + ' (추정)';
+      return;
+    }
+    if (!pen && !selected && control('parking').checked) {
+      control('tip').textContent = '초록색 주차장을 누르면 통로를 포함한 추정 면적이 표시됩니다.';
+      return;
+    }
     control('tip').textContent = pen
       ? '표시는 PNG에만 저장됩니다. 길찾기는 그대로예요.'
       : original
@@ -340,12 +374,16 @@ export function setupWalkReview(campus) {
     }
   };
   canvas.onpointerup = (e) => {
-    if (drag?.id !== e.pointerId || drag.pen || original || !control('ids').checked) return;
+    if (drag?.id !== e.pointerId || drag.pen) return;
     const p = point(e);
     if (distance([e.clientX, e.clientY], drag.start) > 5) return;
     const pos = [p[0] / scale - 164, p[1] / scale - 122];
-    const id = campus.roads.find((r) => badges[r.walkId] && distance(pos, badges[r.walkId]) < 3.5)?.walkId || 0;
-    if (!id && !selected) return;
+    const id = !original && control('ids').checked
+      ? campus.roads.find((r) => badges[r.walkId] && distance(pos, badges[r.walkId]) < 3.5)?.walkId || 0
+      : 0;
+    const lot = !id && control('parking').checked && campus.parking.find((q) => inside(pos, q.outline));
+    if (!id && !selected && !lot && !selectedLot) return;
+    selectedLot = selectedLot === lot ? null : lot || null;
     selected = selected === id ? 0 : id;
     render();
   };
@@ -375,6 +413,10 @@ export function setupWalkReview(campus) {
   control('current').onclick = () => mode(false);
   control('original').onclick = () => mode(true);
   control('ids').onchange = () => mode(false);
+  control('parking').onchange = () => {
+    selectedLot = null;
+    render();
+  };
   control('pen').onclick = () => setPen(!pen);
   control('undo').onclick = () => {
     strokes.pop();
@@ -410,8 +452,9 @@ export function setupWalkReview(campus) {
     setZoom(1);
     resize.observe(frame);
     // Keep the same backdrop for both layers, without baking in any supplemental paths.
-    base = terrain({ ...campus, roads: campus.roads.filter((r) => !r.walkId) }, [], true).canvas;
     links = network(campus).links;
+    const background = { ...campus, roads: campus.roads.filter((r) => !r.walkId) };
+    base = terrain(background, [], true, parkingSpaces(campus, links)).canvas;
     mode(showOriginal);
     document.fonts.ready.then(render);
   }

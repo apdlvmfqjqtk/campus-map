@@ -1,3 +1,5 @@
+import { glocalParking } from './parking.js';
+
 // Ground coordinates follow the original scene.glb axes (east +x, south +z).
 // Match distances to the corresponding OpenStreetMap building footprints.
 export const METRES = 2.18;
@@ -196,6 +198,17 @@ function place(
   return p;
 }
 const road = (width, points, walkable = true) => ({ width, points, walkable });
+
+// The residence driveway is narrower than the central avenue. Split only
+// the paving at the bend so the original routing centreline stays intact.
+export function roadSurfaces(campus) {
+  return campus.roads.flatMap((r) => {
+    if (r.points !== campus.originalRoads?.[3]) return r;
+    const bend = r.points.findIndex(([x, z]) => x === -8.55 && z === -68.82);
+    if (bend < 1) return r;
+    return [road(2.4, r.points.slice(0, bend + 1)), road(r.width, r.points.slice(bend))];
+  });
+}
 
 // Let a building name and a room number be searched together. Keep confirmed
 // directory entries separate from the optional room polygons drawn by users.
@@ -561,9 +574,9 @@ export function nonsan(buffer, segments) {
       '충남테크노파크 바이오센터',
       'study',
       '바이오 산업 지원',
-      [-102, 96],
-      [-100.7, 90.7],
-      rect(-102, 96, 30, 8, 0.24),
+      [-98, 110],
+      [-98.22, 104.55],
+      rect(-98, 110, 30, 8, -0.04),
       4,
       'brick'
     ),
@@ -604,6 +617,7 @@ export function nonsan(buffer, segments) {
     walk(9, [[-66.52, 46.48], [-76.1, 46.8]], 2.3),
     walk(32, [[-25, 2.7], [-24.8, 7.4]]),
     walk(34, [[-57.1, 28.8], [-54.6, 32.3], [-50.4, 33.15]]),
+    walk(35, [[-99.54, 87.83], [-98.75, 92], [-98.2, 100.3]], 2.3),
 
     // Residence forecourts and the approach to the open-air classroom.
     walk(10, [[-6.2, -87], [-0.6, -83.4], [7, -83.4], [15.5, -83], [22.91, -80.35]], 2.6),
@@ -670,31 +684,7 @@ export function nonsan(buffer, segments) {
       [-67, 136],
       [-137, 102],
     ],
-    parking: [
-      [-41, 13.8, 40, 2.8, -0.03],
-      [-54, 94, 41, 3, -0.03],
-      [-3, 83, 25, 2.6, -0.03],
-      [-2, 91.5, 25, 3, -0.03],
-      [-36, 35.7, 24, 2.5, -0.02],
-      [-36, 41.4, 23, 3, -0.02],
-      [-61, 42, 13, 3, -0.03],
-      [-61, 50, 13, 3, -0.03],
-      [-11, 66.6, 15, 3, -0.03],
-      [-11, 73.6, 15, 3, -0.03],
-      [-80.7, 24, 2.7, 17, -0.04],
-      [-79.5, 47.5, 2.7, 15, -0.04],
-      [-69, -1.6, 9, 2.5, 0.22],
-      [10, 22.8, 2.8, 9, -0.02],
-      [27, 38.8, 16, 2.5, -0.03],
-      [27, 44.6, 16, 2.5, -0.03],
-      [48, 44, 14, 2.6, -0.04],
-      [46, 15, 17, 2.5, -0.04],
-      [88, 7.2, 16, 3, -0.05],
-      [113.2, -12, 3, 12, 0.06],
-      [94, -44.4, 17, 2.6, -0.03],
-      [65.7, -58, 2.5, 14, -0.05],
-      [-106, 66.5, 11, 4, -0.03],
-    ],
+    parking: glocalParking,
     focus: [-1, -5],
     span: 308,
     depth: 207,
@@ -1073,14 +1063,21 @@ export function daejeon() {
       [-80, 109],
     ],
     parking: [
-      [-43, 48, 18, 28, 0],
-      [-18, 48, 22, 27, 0],
-      [-6, 18, 29, 14, 0],
-      [-43, 15, 16, 11, 0],
-      [-65, -47, 12, 39, 0],
-      [40, 27, 28, 2, 0],
-      [-29, 81, 36, 12, 0],
-    ],
+      [-43, 48, 18, 28],
+      [-18, 48, 22, 27],
+      [-6, 18, 29, 14],
+      [-43, 15, 16, 11],
+      [-65, -47, 12, 39],
+      [40, 27, 28, 2],
+      [-29, 81, 36, 12],
+    ].map(([x, z, w, d]) => {
+      const rows = [];
+      for (let offset = 1.28; offset < Math.min(w, d) - 0.75; offset += 4.5) {
+        const u = x + w / 2 - offset, v = z - d / 2 + offset;
+        rows.push(d > w ? [u, z - d / 2, u, z + d / 2] : [x - w / 2, v, x + w / 2, v]);
+      }
+      return { outline: rect(x, z, w, d), rows };
+    }),
     focus: [-5, 1],
     span: 235,
     depth: 174,

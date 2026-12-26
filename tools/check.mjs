@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { nonsan, daejeon, findFacility, rect, METRES } from '../src/campus.js';
+import { nonsan, daejeon, findFacility, rect, METRES, roadSurfaces } from '../src/campus.js';
+import { parkingSpaces } from '../src/terrain.js';
+import { parkingArea } from '../src/parking.js';
 import { network, inside, between, distance, closest, clearSegment, approach } from '../src/paths.js';
 import { snapEntry, validateEntries } from '../src/entrances.js';
 import assert from 'node:assert/strict';
@@ -56,6 +58,48 @@ console.log(sourceRoads.length, 'original segments,', walkIds.size, 'numbered wa
   assert(moved[1].manual && distance(moved[1].point, manual) < 1e-6);
   assert.deepEqual(loadPins(moved), moved);
   console.log('Glocal outdoor barriers, approach roads, plaza crossing and saved ROTC entrances OK');
+}
+{
+  const bio = ns.places.find((p) => p.id === 'c24');
+  const pins = [
+    { ...bio.entries[0], point: [-100.7, 90.7] },
+    { name: '남문', point: [-102 - 4.85 * Math.sin(0.24), 96 + 4.85 * Math.cos(0.24)], enabled: true },
+  ];
+  const restore = (entries) => validateEntries(ns, bio, { version: 1, building: bio.id, entries });
+  const moved = restore(pins);
+  assert.deepEqual(moved[0].point, bio.door);
+  assert(moved[1].manual && moved[1].point[1] > bio.pos[1]);
+  assert.deepEqual(restore(moved), moved);
+
+  const { links } = network(ns);
+  const spaces = parkingSpaces(ns, links);
+  const aisles = roadSurfaces(ns).concat(links.map((points) => ({ points, width: 1.55 })));
+  const blocks = ns.places.filter((p) => p.levels || p.type === 'sport');
+  assert.equal(parkingArea(rect(0, 0, 10, 20, 0.3), 2), 800);
+  for (const lot of ns.parking) {
+    const others = blocks.concat(ns.parking.filter((other) => other !== lot));
+    assert(spaces.some((space) => space.lot === lot), lot.name + ' lacks parking spaces');
+    assert(parkingArea(lot.outline, METRES) > 0);
+    for (const [i, a] of lot.outline.entries())
+      assert(clearSegment(a, lot.outline[(i + 1) % lot.outline.length], others), lot.name + ' overlaps a facility');
+    assert(others.every((p) => !inside(p.outline[0], lot.outline)), lot.name + ' contains a facility');
+  }
+  const vehicles = [];
+  for (const { lot, center, outline, angle } of spaces) {
+    assert(outline.every((point) => inside(point, lot.outline)));
+    for (const { points, width } of aisles) {
+      for (let i = 1; i < points.length; i++)
+        assert(distance(center, closest(center, points[i - 1], points[i])) >= width / 2 + 1.16, lot.name);
+    }
+    const body = rect(...center, 1, 2.1, angle);
+    const nearby = vehicles.filter((v) => distance(center, v.center) < 2.4);
+    for (const [i, p] of body.entries())
+      assert(clearSegment(p, body[(i + 1) % body.length], nearby), lot.name + ' vehicles overlap');
+    vehicles.push({ center, outline: body });
+  }
+  assert(!parkingSpaces(ns, [...links, [spaces[0].center, spaces[1].center]])
+    .some((s) => distance(s.center, spaces[0].center) < 0.1));
+  console.log(ns.parking.length, 'parking outlines, aisle clearances and Bio Center entry migration OK');
 }
 for (const campus of [ns, daejeon()]) {
   const { places } = campus;

@@ -1,11 +1,37 @@
-import { rect } from './campus.js';
-import { distance, between, closest } from './paths.js';
+import { rect, roadSurfaces } from './campus.js';
+import { distance, between, closest, inside } from './paths.js';
 
 export function randomSource(seed) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 }
 
-export function terrain(campus, links, flat = false) {
+// The apron and the individual bays are separate. Leave openings along
+// every road and door approach, even after a user moves a door.
+export function parkingSpaces(campus, links) {
+  const aisles = [...roadSurfaces(campus), ...links.map((points) => ({ points, width: 1.55 }))];
+  const spaces = [];
+  for (const lot of campus.parking) {
+    for (const [x, z, u, v] of lot.rows) {
+      const angle = Math.atan2(v - z, u - x);
+      const length = Math.hypot(u - x, v - z);
+      const count = Math.max(1, Math.round(length / 1.23));
+      const width = length / count;
+      const vehicleRadius = Math.hypot(0.5, 1.05);
+      for (let i = 0; i < count; i++) {
+        const center = between([x, z], [u, v], (i + 0.5) / count);
+        const outline = rect(...center, width, 2.3, angle);
+        if (!outline.every((corner) => inside(corner, lot.outline))) continue;
+        if (aisles.some((road) => road.points.some((b, j) =>
+          j && distance(center, closest(center, road.points[j - 1], b)) < road.width / 2 + vehicleRadius
+        ))) continue;
+        spaces.push({ lot, center, outline, angle });
+      }
+    }
+  }
+  return spaces;
+}
+
+export function terrain(campus, links, flat = false, spaces = parkingSpaces(campus, links)) {
   const rng = randomSource(34698);
   const size = 512,
     scale = 6;
@@ -154,44 +180,27 @@ export function terrain(campus, links, flat = false) {
     disk(...fountain.pos, 5.3, '#e7dfc8');
     ring(...fountain.pos, 4.5, '#f7f2e7', 1.4);
   }
-  // Leave openings in the parking rows at pedestrian approaches, including
-  // paths to doors placed in the editor. Cars are separate 3D objects.
-  const aisles = [...campus.roads, ...links.map((points) => ({ points, width: 1.55 }))];
-  const onPath = (p) =>
-    aisles.some(({ points, width }) =>
-      points.some((a, i) => i && distance(p, closest(p, points[i - 1], a)) < width / 2 + 1.15)
-    );
-  const cars = [];
-  for (const [x, z, w, d, a] of campus.parking) {
-    ctx.save();
-    ctx.translate(x, z);
-    ctx.rotate(a);
-    const turn = d > w;
-    if (turn) ctx.rotate(Math.PI / 2);
-    const u = Math.max(w, d),
-      v = Math.min(w, d);
-    block(0, 0, u + 0.9, v + 0.9, '#efede3');
-    block(0, 0, u, v, '#b7c1c3');
-    for (let y = -v / 2 + 1.28; y < v / 2 - 0.75; y += 4.5) {
-      for (let i = -u / 2 + 0.25; i < u / 2; i += 1.42) {
-        block(i, y, 0.085, 2.45, '#f9faf5');
-        if (i + 1.4 > u / 2 || rng() > 0.46) continue;
-        const b = a + (turn ? Math.PI / 2 : 0),
-          c = Math.cos(b),
-          s = Math.sin(b);
-        const pos = [x + (i + 0.7) * c - y * s, z + y * c + (i + 0.7) * s];
-        if (onPath(pos)) continue;
-        cars.push([...pos, b]);
-        block(i + 0.5, y + 0.16, 1.08, 2.2, '#98a4a6');
-      }
-    }
-    ctx.restore();
-  }
-  const roads = campus.roads;
+  const roads = roadSurfaces(campus);
   for (const { points, width } of roads) {
     if (width >= 3) line(points, '#b7c6ad', width + 2.25);
   }
-  for (const { points, width } of roads) line(points, '#faf9f1', width + (width >= 3 ? 1.95 : 0.28));
+  for (const { points, width } of roads) {
+    if (width >= 3) line(points, '#faf9f1', width + 1.95);
+  }
+  for (const { outline } of campus.parking) {
+    line(outline, '#f0efdf', 0.74, true);
+    fill(outline, '#a7bcbc');
+    line(outline, '#819d9d', 0.15, true);
+  }
+  const cars = [];
+  for (const { center, outline, angle } of spaces) {
+    fill(outline, '#93a8ac');
+    line(outline, '#eff6ee', 0.115, true);
+    if (rng() > 0.46) continue;
+    cars.push([...center, angle]);
+    fill(rect(...center, 1, 2.1, angle), '#728c96');
+  }
+  for (const { points, width } of roads) if (width < 3) line(points, '#faf9f1', width + 0.28);
   for (const pair of links) line(pair, '#faf9f1', 1.55);
   for (const { points, width, walkable } of roads)
     if (width >= 2) line(points, !walkable ? '#bbc5ca' : width >= 3 ? '#b4bec2' : '#d8d9d3', width);

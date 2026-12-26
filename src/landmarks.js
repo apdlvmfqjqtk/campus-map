@@ -396,7 +396,7 @@ export function landmark(p, parts, h) {
       return;
     }
     case 'c24': {
-      const f = frame(parts, x, z, 0.24);
+      const f = frame(parts, x, z, -0.04);
       f.box(stone, 0, h / 2 + 0.6, -2.91, 6.18, h + 1.2, 3.07);
       f.box(glass, 0, h * 0.52, -4.54, 3.61, h, 0.19);
       f.box(dark, 0, 1.98, -4.99, 7.41, 0.55, 2.45);

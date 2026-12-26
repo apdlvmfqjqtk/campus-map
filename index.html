@@ -99,6 +99,7 @@
         <button id="walk-original" aria-pressed="false">원본 길</button>
       </div>
       <label><input id="walk-ids" type="checkbox" checked>번호</label>
+      <label><input id="walk-parking" type="checkbox" checked>주차장 강조</label>
       <button id="walk-save"><i data-icon="download"></i>PNG 저장</button>
       <button id="walk-close" aria-label="보행로 비교 닫기"><i data-icon="x"></i></button>
     </div>
@@ -111,13 +112,14 @@
       <button id="walk-in" aria-label="확대"><i data-icon="plus"></i></button>
       <button id="walk-pen" aria-pressed="false"><i data-icon="pencil"></i>펜</button>
       <button id="walk-undo" aria-label="그림 한 획 취소" disabled><i data-icon="undo-2"></i></button>
-      <span id="walk-tip" role="status"></span>
+      <span id="walk-tip" role="status" aria-live="polite"></span>
     </div>
   </dialog>
   <dialog id="guide">
     <div class="dialog-head"><h2>지도 이용 안내</h2><button aria-label="닫기" id="close-guide"><i data-icon="x"></i></button></div>
     <p id="address"></p>
     <h3>지도 탐색</h3>
+    <p>논산 캠퍼스에서 지도 설정 → 2D 보행로 비교를 열고 초록색 주차장을 누르면 내부 통로를 포함한 추정 면적을 볼 수 있습니다. 주차 구획과 차량은 예시로 표시했습니다.</p>
     <p>드래그로 이동하고 마우스 휠로 확대하거나 축소하세요. 오른쪽 버튼을 누르고 드래그하면 각도와 방향이 바뀝니다. 모바일에서는 두 손가락으로 확대하거나 돌릴 수 있어요.</p>
     <p>지도에 초점을 두고 방향키로 이동하거나 Q와 E로 회전할 수 있어요. 검색 단축키는 / 입니다.</p>
     <h3>실내 지도</h3>
