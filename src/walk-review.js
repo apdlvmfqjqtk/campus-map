@@ -3,51 +3,48 @@ import { closest, distance, network } from './paths.js';
 import { terrain } from './terrain.js';
 
 // Label offsets in scene units. Leaders point to the actual geometry, never move the paths.
-const badges = [
-  [-144, -30],
-  [-84, 16],
-  [-84, 52],
-  [-84, 26],
-  [-119, 5],
-  [-110, -25],
-  [-69, -70],
-  [-97, -10],
-  [-72, 41],
-  [0, -86],
-  [-12, -73],
-  [3, -10],
-  [12, 3],
-  [24, 3],
-  [23, -5],
-  [-1, -35],
-  [56, -35],
-  [39, -2],
-  [73, -24],
-  [56, -20],
-  [94, -26],
-  [75, -63],
-  [17, 65],
-  [19, 39],
-  [11, 56],
-  [70, 39],
-  [44, -100],
-  [7, 19],
-  [40, 40],
-];
+const badges = {
+  1: [-127, -33],
+  2: [-85, 6],
+  5: [-106, -1],
+  6: [-104, -54],
+  7: [-85, -65],
+  9: [-71, 42],
+  10: [1, -88],
+  11: [-4.5, -78],
+  12: [3, -10],
+  13: [12, 1],
+  14: [28, -2],
+  15: [22, 3],
+  16: [-3, -35],
+  17: [56, -36],
+  19: [68, -25],
+  21: [94, -26],
+  22: [94, -57],
+  23: [32, 64],
+  24: [23, 36],
+  25: [18, 64],
+  27: [52, -87],
+  28: [29, 15],
+  29: [51, 48],
+  30: [12, 43],
+  32: [-21, 0],
+  33: [117, -5],
+  34: [-56, 37],
+};
 const labels = {
   c5: [87, -10.8],
   c12: [-20, -93],
   c24: [-102, 102.8],
   c25: [17, 99],
-  c26: [131, -19],
-  c27: [-150, 61],
-  c23: [-121, 62],
-  c15: [25, 54],
-  c29: [51, 56],
-  c22: [-122, -13],
-  c16: [88, -54],
+  c26: [131, -32],
+  c27: [-150, 63],
+  c23: [-119, 62],
+  c15: [31, 56.5],
+  c29: [50, 55],
+  c22: [-109, -20],
+  c16: [83, -58],
   c18: [5, -49],
-  c20: [-99, -46],
 };
 const ink = '#163341',
   blue = '#176C92',
@@ -126,10 +123,8 @@ function drawMap(canvas, base, campus, links, original, numbers, selected) {
     dot(x, z, 0.52, '#fff');
   }
   if (!original) {
-    // 20 follows the original north-south road. Keep both lines visible.
-    for (const { points, walkId } of added) if (walkId !== 20) line(points, 'white', 1.86);
-    for (const { points, walkId } of added)
-      line(points, selected ? '#e3a682' : orange, 1.12, walkId === 20 ? [2, 3] : []);
+    for (const { points } of added) line(points, 'white', 1.86);
+    for (const { points } of added) line(points, selected ? '#e3a682' : orange, 1.12);
     if (selected) {
       const { points } = added.find((r) => r.walkId === selected);
       line(points, 'white', 2.6);
@@ -161,7 +156,7 @@ function drawMap(canvas, base, campus, links, original, numbers, selected) {
   }
   if (!original && numbers) {
     for (const { walkId, points } of added) {
-      const pos = badges[walkId - 1];
+      const pos = badges[walkId];
       if (!pos) continue;
       const anchor = points
         .slice(1)
@@ -349,8 +344,8 @@ export function setupWalkReview(campus) {
     const p = point(e);
     if (distance([e.clientX, e.clientY], drag.start) > 5) return;
     const pos = [p[0] / scale - 164, p[1] / scale - 122];
-    const id = badges.findIndex((b) => distance(pos, b) < 3.5) + 1;
-    if ((!id && !selected) || (id && !campus.roads.some((r) => r.walkId === id))) return;
+    const id = campus.roads.find((r) => badges[r.walkId] && distance(pos, badges[r.walkId]) < 3.5)?.walkId || 0;
+    if (!id && !selected) return;
     selected = selected === id ? 0 : id;
     render();
   };

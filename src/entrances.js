@@ -65,7 +65,11 @@ export function validateEntries(campus, p, data) {
       !e.point.every(Number.isFinite)
     )
       throw Error('출입문 이름과 위치를 확인하세요.');
-    const { name, point, enabled } = e;
+    const { name, enabled } = e;
+    // ROTC moved with its forecourt. Preserve old wall pins, including exported JSON.
+    const point = p.id === 'c14' && distance(e.point, [-80, -75]) < distance(e.point, p.pos)
+      ? [p.pos[0] + (e.point[0] + 80), p.pos[1] + (e.point[1] + 75)]
+      : e.point;
     const manual = !defaults.some((d) => distance(d.point, point) < 0.001);
     if ((manual && wall(p, point).d > 1) || campus.places.some((b) => b.levels && inside(point, b.outline)))
       throw Error('건물 외벽을 눌러 출입문을 다시 배치하세요.');

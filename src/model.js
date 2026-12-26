@@ -291,15 +291,15 @@ function outdoor(p, parts) {
       parts.box('#448298', x, 1, z - 2, 4.9, 0.68, 1.4);
       return 2.5;
     case 'fountain':
-      parts.cylinder('#e5dfcd', x, 0.13, z, 4.95, 0.26);
-      parts.cylinder('#65bfce', x, 0.26, z, 4.29, 0.1);
+      parts.cylinder('#e5dfcd', x, 0.13, z, 3.2, 0.26);
+      parts.cylinder('#65bfce', x, 0.26, z, 2.9, 0.1);
       for (let i = 0; i < 20; i++) {
         const a = (i * Math.PI) / 10;
         const u = Math.sin(a),
           v = Math.cos(a);
         const jet = new T.TubeGeometry(
           new T.QuadraticBezierCurve3(
-            new T.Vector3(3.6 * u, 0.33, 3.6 * v),
+            new T.Vector3(2.5 * u, 0.33, 2.5 * v),
             new T.Vector3(2.31 * u, 4.3, 2.31 * v),
             new T.Vector3(u, 0.33, v)
           ),
@@ -317,9 +317,12 @@ function outdoor(p, parts) {
       pavilion(parts, x, z);
       return 5.6;
     case 'stadium':
+      parts.box('#e4e6df', x + 25, 1, z + 2, 5.4, 2, 42);
+      parts.box('#fafaf5', x + 25, 3.1, z + 2, 5.8, 0.42, 43);
+      for (let i = -18; i <= 22; i += 4) {
+        parts.box('#abb9b7', x + 27, 2.4, z + i, 0.27, 1.2, 0.27);
+      }
       for (const t of [-1, 1]) {
-        parts.box('#fbfaf2', x + 19.5 * t, 1, z, 1.3, 2, 23);
-        parts.box('#f3f3ed', x + 19.7 * t, 2.4, z, 3.2, 0.42, 24);
         for (const j of [-1, 1]) {
           parts.cylinder('#b2bbb9', x + 17 * t, 4, z + 21 * j, 0.11, 8);
           parts.box('#f8f7ee', x + 17 * t, 8, z + 21 * j, 2, 1, 0.46);
@@ -395,6 +398,18 @@ function vegetation(trees, group) {
   }
 }
 
+function parkedCars(cars) {
+  const parts = new Parts(),
+    rng = randomSource(65);
+  for (const [x, z, a] of cars) {
+    const body = ['#f8f8f3', '#88a0b7', '#f2f4ef', '#58788d', '#f7f6ee', '#bc6658'][Math.floor(rng() * 6)];
+    parts.box(body, x, 0.37, z, 0.98, 0.6, 2.1, a);
+    parts.box('#668192', x, 0.73, z, 0.9, 0.31, 1.34, a);
+    parts.box(body, x, 0.91, z, 0.8, 0.09, 0.97, a);
+  }
+  return parts.mesh();
+}
+
 export function build(campus, links, webgl) {
   const group = new T.Group(),
     grove = new T.Group();
@@ -413,14 +428,7 @@ export function build(campus, links, webgl) {
   surroundings.rotation.x = -Math.PI / 2;
   surroundings.position.y = -0.15;
   group.add(field, grove, surroundings);
-  const misc = new Parts(),
-    rng = randomSource(65);
-  for (const [x, z, a] of cars) {
-    const body = ['#f8f8f3', '#88a0b7', '#f2f4ef', '#58788d', '#f7f6ee', '#bc6658'][Math.floor(rng() * 6)];
-    misc.box(body, x, 0.37, z, 0.98, 0.6, 2.1, a);
-    misc.box('#668192', x, 0.73, z, 0.9, 0.31, 1.34, a);
-    misc.box(body, x, 0.91, z, 0.8, 0.09, 0.97, a);
-  }
+  const rng = randomSource(65);
   const textures = {},
     targets = [];
   for (const p of campus.places) {
@@ -449,13 +457,19 @@ export function build(campus, links, webgl) {
       targets.push(m);
     });
   }
-  group.add(misc.mesh());
+  let vehicles = parkedCars(cars);
+  group.add(vehicles);
   vegetation(trees, grove);
-  // Only the walkways and nearby vegetation change when editing a door.
+  // Keep the new door approach clear of parked cars and trees.
   function refreshAccess(links) {
     const next = terrain(campus, links, !webgl);
     ground.image = next.canvas;
     ground.needsUpdate = true;
+    group.remove(vehicles);
+    vehicles.geometry.dispose();
+    vehicles.material.dispose();
+    vehicles = parkedCars(next.cars);
+    group.add(vehicles);
     for (const mesh of grove.children) {
       mesh.dispose();
       mesh.material.dispose();

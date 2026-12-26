@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { nonsan, daejeon, findFacility, METRES } from '../src/campus.js';
-import { network, inside, between, distance, clearSegment, approach } from '../src/paths.js';
+import { nonsan, daejeon, findFacility, rect, METRES } from '../src/campus.js';
+import { network, inside, between, distance, closest, clearSegment, approach } from '../src/paths.js';
 import { snapEntry, validateEntries } from '../src/entrances.js';
 import assert from 'node:assert/strict';
 import { levels, frameOf, example, room, validatePlan, blank, searchIndoor, problem } from '../src/indoor.js';
@@ -22,6 +22,41 @@ for (const road of ns.roads) {
   } else assert(ns.originalRoads.includes(road.points));
 }
 console.log(sourceRoads.length, 'original segments,', walkIds.size, 'numbered walks');
+{
+  const site = (id) => ns.places.find((p) => p.id === id);
+  const { links, route } = network(ns);
+  const field = site('c21');
+  const obstacles = [
+    field, site('c16'), site('c17'), site('c19'), site('c20'), site('c22'),
+    { outline: rect(field.pos[0] + 25, field.pos[1] + 2, 5.8, 43) },
+  ];
+  const basin = site('c15').pos;
+  for (const points of [...ns.roads.filter((r) => r.walkable).map((r) => r.points), ...links]) {
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i];
+      assert(clearSegment(a, b, obstacles), 'Path enters a pitch, track or grandstand');
+      assert(distance(basin, closest(basin, a, b)) > 3.2, 'Path enters the fountain');
+    }
+  }
+  const passes = (from, to, point) =>
+    route(site(from), site(to)).points.some((p) => distance(p, point) < 0.5);
+  assert(passes('c27', 'c14', [-77.71, 8.98]), 'West gate route must go around the track');
+  assert(passes('c25', 'c15', [7.1, 59.7]), 'Use the garden crossing from the main gate');
+  assert(passes('c0', 'c4', [35, 12.1]), 'Use the plaza crossing to the north entrance');
+  assert(passes('c12', 'c18', [-0.66, -73.04]), 'Use the western residence drive');
+  assert(!walkIds.has(20), 'Do not duplicate the main east road');
+  const rotc = site('c14');
+  const loadPins = (entries) => validateEntries(ns, rotc, { version: 1, building: rotc.id, entries });
+  const manual = snapEntry(rotc, [-98, -76]);
+  const moved = loadPins([
+    { ...rotc.entries[0], point: [-81.4, -69.4] },
+    { name: '북문', point: [manual[0] + 18, manual[1] - 8], enabled: true },
+  ]);
+  assert(!moved[0].manual && distance(moved[0].point, rotc.door) < 1e-6);
+  assert(moved[1].manual && distance(moved[1].point, manual) < 1e-6);
+  assert.deepEqual(loadPins(moved), moved);
+  console.log('Glocal outdoor barriers, approach roads, plaza crossing and saved ROTC entrances OK');
+}
 for (const campus of [ns, daejeon()]) {
   const { places } = campus;
   const { route, links, access } = network(campus);

@@ -1,5 +1,5 @@
 import { rect } from './campus.js';
-import { distance, between } from './paths.js';
+import { distance, between, closest } from './paths.js';
 
 export function randomSource(seed) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -52,7 +52,7 @@ export function terrain(campus, links, flat = false) {
   function stadium() {
     const loop = (r, color, w) => {
       ctx.beginPath();
-      ctx.roundRect(-r, -15 - r, r * 2, 30 + r * 2, r);
+      ctx.roundRect(-r, -11 - r, r * 2, 22 + r * 2, r - 6);
       if (w) {
         ctx.strokeStyle = color;
         ctx.lineWidth = w;
@@ -67,6 +67,8 @@ export function terrain(campus, links, flat = false) {
     for (let i = 0; i <= 6; i++) loop(13.2 + 0.78 * i, '#ffe3ce', 0.113);
     loop(12.9, '#72b680');
     for (let i = 0; i < 10; i++) block(0, -20 + i * 4.4, 22, 2.2, '#85c389');
+    block(25, 2, 5.8, 43, '#f7f6ee');
+    for (let z = -19; z < 23; z += 2) block(25, z, 5.8, 0.22, '#d3dbd9');
     const c = '#fafbea',
       w = 0.19;
     line(rect(0, 0, 22, 44), c, w, true);
@@ -137,19 +139,28 @@ export function terrain(campus, links, flat = false) {
       [
         [-2, -19],
         [36, -20],
-        [37, -12],
-        [33, -8],
-        [0, -7],
+        [36, 7.4],
+        [3, 9.4],
       ],
       '#e9e7d9'
     );
-    for (const x of [12, 24]) block(x, -5, 4.5, 21, '#d7d8c9');
-    for (const x of [12, 24]) block(x, -5, 3.8, 19, '#a6ce88');
-    disk(18, 0, 4.4, '#f5f0db');
-    ring(18, 0, 3.5, '#d7caaa', 0.4);
-    disk(25, 54, 8, '#e7dfc8');
-    ring(25, 54, 6.6, '#f7f2e7', 1);
+    for (let i = 4; i <= 34; i += 3) block(i, -2, 0.08, 18, '#d5d3c8');
+    for (let i = -11; i <= 7; i += 3) block(19, i, 32, 0.08, '#d5d3c8');
+    for (const x of [12, 26]) for (const z of [-7, -1, 4]) {
+      block(x, z, 5, 3.9, '#d7d8c9');
+      block(x, z, 4.4, 3.3, '#a6ce88');
+    }
+    const fountain = campus.places.find((p) => p.style === 'fountain');
+    disk(...fountain.pos, 5.3, '#e7dfc8');
+    ring(...fountain.pos, 4.5, '#f7f2e7', 1.4);
   }
+  // Leave openings in the parking rows at pedestrian approaches, including
+  // paths to doors placed in the editor. Cars are separate 3D objects.
+  const aisles = [...campus.roads, ...links.map((points) => ({ points, width: 1.55 }))];
+  const onPath = (p) =>
+    aisles.some(({ points, width }) =>
+      points.some((a, i) => i && distance(p, closest(p, points[i - 1], a)) < width / 2 + 1.15)
+    );
   const cars = [];
   for (const [x, z, w, d, a] of campus.parking) {
     ctx.save();
@@ -168,7 +179,9 @@ export function terrain(campus, links, flat = false) {
         const b = a + (turn ? Math.PI / 2 : 0),
           c = Math.cos(b),
           s = Math.sin(b);
-        cars.push([x + (i + 0.7) * c - y * s, z + y * c + (i + 0.7) * s, b]);
+        const pos = [x + (i + 0.7) * c - y * s, z + y * c + (i + 0.7) * s];
+        if (onPath(pos)) continue;
+        cars.push([...pos, b]);
         block(i + 0.5, y + 0.16, 1.08, 2.2, '#98a4a6');
       }
     }
@@ -191,15 +204,17 @@ export function terrain(campus, links, flat = false) {
   const crossings =
     campus.key === 'ns'
       ? [
-          [-2, 18, -0.21],
-          [-5, 2, -0.21],
-          [10, 73, -0.2],
-          [-13, 6.6, 1.55],
-          [18, 12.6, 1.54],
-          [63.6, -8, -0.01],
-          [-75.8, 52, -0.04],
-          [-77.5, 16, -0.04],
-          [61.8, -53, -0.05],
+          [-77.55, 12.3, -0.04], [-76.5, 37.3, -0.04], [-74, 9, 1.55],
+          [-54, 8.65, 1.53], [-25, 7.37, 1.53], [-16, 6.9, 1.51],
+          [-34.6, 63.55, 1.56], [-60, 89.3, 1.54], [-30, 88.3, 1.54],
+          [-8, -29.38, -0.02], [22.8, -30.56, 1.53], [-3.6, 10.4, -0.19],
+          [-1.75, 19.1, -0.21], [1.1, 32, -0.21], [4.1, 45.7, -0.21],
+          [7.1, 59.7, -0.2], [10.6, 76, -0.2], [12.1, 83.5, -0.2],
+          [1, 13.15, 1.54], [18.6, 12.64, 1.54], [35, 12.15, 1.54],
+          [39, 12.03, 1.54], [53, 11.62, 1.54], [62.6, 11.3, 1.54],
+          [61, -69.3, -0.06], [62.2, -47.5, -0.06], [63.4, -25, -0.03],
+          [64, 3.7, -0.09], [74.9, 25.3, -0.64], [86.6, 40.9, -0.64],
+          [39.4, 64.4, -0.28], [20, 81.5, 1.08], [106.8, -21.5, 0.62],
         ]
       : [
           [-56, 25, 0],
@@ -226,11 +241,21 @@ export function terrain(campus, links, flat = false) {
         stadium();
         break;
       case 'basket':
-        court(16, 8, '#639baf', true);
+        for (const offset of [-8.5, 8.5]) {
+          ctx.save();
+          ctx.translate(offset, 0);
+          court(17, 8, '#c9c5b6', true);
+          ctx.restore();
+        }
         break;
       case 'pitch':
+        ctx.save();
+        ctx.translate(-12, -1.6);
         ctx.rotate(Math.PI / 2 - 0.05);
-        court(18, 11, '#52a882');
+        court(15, 8, '#65b787', true);
+        ctx.restore();
+        ctx.rotate(Math.PI / 2 - 0.05);
+        court(19, 11, '#52a882');
         break;
       case 'golf':
         ctx.rotate(-0.06);
@@ -238,26 +263,26 @@ export function terrain(campus, links, flat = false) {
         for (let i = -14; i <= 14; i += 4) block(i, 0, 2, 13, '#86bd8e');
         break;
       case 'tennis':
-        ctx.rotate(0.25);
-        block(0, 0, 13, 25, '#6ba487');
-        for (const t of [-6.2, 6.2]) {
-          block(0, t, 10, 10.8, '#6a9faf');
-          line(rect(0, t, 10, 10.8), '#fff', 0.15, true);
-          line(rect(0, t, 8, 7), '#fff', 0.15, true);
-          block(0, t, 10, 0.22, 'white');
-          block(0, t, 0.13, 7, '#fff');
+        ctx.rotate(0.21);
+        block(0, 0, 14, 17, '#6ba487');
+        for (const t of [-3.4, 3.4]) {
+          block(t, 0, 6.4, 16, '#659c8b');
+          line(rect(t, 0, 5.5, 14.5), '#fff', 0.15, true);
+          line(rect(t, 0, 4.2, 8), '#fff', 0.15, true);
+          block(t, 0, 6.4, 0.22, 'white');
+          block(t, 0, 0.13, 8, '#fff');
         }
         break;
       case 'yard':
         ctx.rotate(0.2);
-        block(0, 0, 22, 11, '#ddc6a2');
+        block(0, 0, 15, 16, '#ddc6a2');
         break;
       case 'forum':
         disk(0, 0, 5, '#d5c5a8');
         ring(0, 0, 4, '#fff0de', 0.55);
         break;
       case 'fountain':
-        disk(0, 0, 4, '#5cc5dc');
+        disk(0, 0, 3.2, '#5cc5dc');
         break;
       case 'bus':
         block(0, 0, 11, 3, '#e5e6df');
