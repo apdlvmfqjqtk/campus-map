@@ -11,7 +11,8 @@ import { surfaceLayout } from '../src/paving.js';
 import { network, inside, between, distance, closest, clearSegment, approach } from '../src/paths.js';
 import { snapEntry, validateEntries } from '../src/entrances.js';
 import assert from 'node:assert/strict';
-import { levels, frameOf, example, room, validatePlan, blank, searchIndoor, problem } from '../src/indoor.js';
+import { levels, frameOf, example, room, validatePlan, blank, searchIndoor, problem, getPlan } from '../src/indoor.js';
+import { matchBongso } from '../src/bongso.js';
 import { drawingStart, drawInside, tapInside, limitEdit } from '../src/indoor.js';
 import { makeInterior, disposeInterior } from '../src/indoor-model.js';
 import { frontViews, landmark } from '../src/landmarks.js';
@@ -411,6 +412,46 @@ console.log(glocal.length, 'Glocal exteriors, locations and facilities OK');
     }
   }
   console.log(buildings.length, 'buildings,', planKeys.size, 'independent floor plans');
+}
+{
+  const residence = buildings.find((b) => b.id === 'c28');
+  const plan = getPlan(residence, '2F');
+  assert.deepEqual(validatePlan(plan, residence, '2F'), plan);
+  assert(!plan.example);
+  assert.equal(getPlan(residence, '3F'), null);
+  assert.equal(searchIndoor(residence, '봉소 2층').level, '2F');
+  assert.equal(searchIndoor(residence, '봉소학사 212호'), undefined);
+  const rooms = plan.rooms;
+  const count = (kind) => rooms.filter((r) => r.kind === kind).length;
+  assert.deepEqual(['dorm','wc','shower','wash','stairs','lift','lounge','hall'].map(count), [23,2,2,1,2,1,1,3]);
+  for (let n = 201; n <= 224; n++) {
+    if (n === 212) continue; // No 212 on the posted plan.
+    const match = searchIndoor(residence, '봉소 ' + n + '호');
+    assert.equal(rooms[match.index].no, String(n));
+  }
+  const [upper, bend, lower] = rooms.filter((r) => r.kind === 'hall');
+  assert.equal(upper.y + upper.h, bend.y);
+  assert.equal(bend.x + bend.w, upper.x + upper.w);
+  assert.equal(bend.y + bend.h, lower.y);
+  assert.equal(bend.x, lower.x);
+  assert(rooms.every((r) => r.door === 'none'));
+  const byRow = (y) => rooms.filter((r) => r.kind === 'dorm' && r.y === y)
+    .sort((a,b)=>a.x-b.x).map((r)=>r.no).join(' ');
+  assert.equal(byRow(0.5), '221 222 223 224');
+  assert.equal(byRow(9.5), '220 219 218 217 216 215');
+  assert.equal(byRow(6.5), '214 213 211 210');
+  assert.equal(byRow(16.5), '201 202 203 204 205 206 207 208 209');
+  const model = makeInterior(residence, plan);
+  assert(model.children.some((part)=>part.isInstancedMesh && part.count>100));
+  disposeInterior(model);
+  // Two staggered corridors alone are insufficient to reuse the room numbers.
+  const cells = [{x:10,y:30,w:130,h:20,kind:'hall'},{x:130,y:70,w:180,h:20,kind:'hall'}];
+  assert.equal(matchBongso(cells),null);
+  for(const [row, start, end] of [[0,0,7],[2,0,15],[4,6,15]]) {
+    for(let i=start;i<end;i++) cells.push({x:10+20*i, y:10+20*row, w:20,h:20,kind:'classroom'});
+  }
+  assert.deepEqual(matchBongso(cells).map(r=>r.kind),rooms.map(r=>r.kind));
+  console.log('Bongso 2F posted layout, scan registration, 23 room searches and connected halls OK');
 }
 const demo = example(),
   science = buildings.find((p) => p.id === 'c3');

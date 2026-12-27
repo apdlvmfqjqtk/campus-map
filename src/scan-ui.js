@@ -1,5 +1,6 @@
 import { icon } from './icons.js';
-import { types, levels, frameOf, getPlan } from './indoor.js';
+import { types, levels, frameOf, getPlan, keyOf, defaultPlan } from './indoor.js';
+import { bongsoKey, matchBongso } from './bongso.js';
 import { detect, mainWing, placeSpaces } from './plan-scan.js';
 import {
   readPhoto,
@@ -95,6 +96,8 @@ export function openScanner(buildings, current, floor, plan, apply) {
     photo,
     points,
     layout,
+    detected = [],
+    registered,
     spaces = [],
     selected = 0;
   let demo = false,
@@ -141,7 +144,10 @@ export function openScanner(buildings, current, floor, plan, apply) {
       kind = el('kind').value;
     revised = true;
     s.excluded = kind === 'skip';
-    if (!s.excluded) s.kind = kind;
+    if (!s.excluded) {
+      s.kind = kind;
+      s.edited = true;
+    }
     update();
   };
   el('room').onchange = () => choose(Number(el('room').value));
@@ -154,7 +160,27 @@ export function openScanner(buildings, current, floor, plan, apply) {
     show('result');
   }
   function update() {
-    layout = placeSpaces(spaces, frame, wing, el('fit').value);
+    const level = el('level').value;
+    const fit = el('fit').value;
+    const matched = registered && keyOf(p, level) === bongsoKey && fit === 'auto';
+    const visible = matched ? registered : detected;
+    if (spaces !== visible) selected = 0;
+    spaces = visible;
+    if (matched) {
+      // Keep the printed labels separate from any unsaved or locally saved edits.
+      const base = defaultPlan(p, level);
+      const rooms = base.rooms.map((r, id) => {
+        const { kind } = spaces[id];
+        return { ...r, id, kind, name: types[kind][0] };
+      });
+      layout = { rooms, regions: spaces, box: { x: 0, y: 0, w: frame.w, h: frame.h }, sx: 0.05, sy: 0.05 };
+    } else {
+      for (const r of spaces) {
+        if (!r.edited && ['classroom', 'dorm'].includes(r.kind))
+          r.kind = p.type === 'dorm' && !demo ? 'dorm' : 'classroom';
+      }
+      layout = placeSpaces(spaces, frame, wing, fit);
+    }
     const rooms = included(),
       skipped = spaces.length - layout.rooms.length;
     el('count').textContent = rooms.length + '개 공간 적용 가능';
@@ -167,21 +193,29 @@ export function openScanner(buildings, current, floor, plan, apply) {
       .join('');
     el('fix').hidden = !spaces.length;
     el('room').replaceChildren(
-      ...spaces.map((s, i) => new Option(i + 1 + ' · ' + (s.excluded ? '제외' : types[s.kind][0]), i))
+      ...spaces.map(
+        (s, i) =>
+          new Option((s.no ? s.no + '호' : i + 1) + ' · ' + (s.excluded ? '제외' : types[s.kind][0]), i)
+      )
     );
     if (spaces.length) {
       el('room').value = String(selected);
       el('kind').value = active().excluded ? 'skip' : active().kind;
     }
     el('tip').textContent = spaces.length
-      ? '일반 방은 강의실로 가정합니다. 공간을 눌러 유형을 고치거나 제외하세요. 호수와 크기는 적용 후 수정할 수 있습니다.'
+      ? matched
+        ? '두 복도와 방 배열이 등록된 안내도와 맞아 호수와 시설명을 불러왔습니다. 사진과 대조해 수정하세요.'
+        : '일반 방은 ' +
+          (p.type === 'dorm' && !demo ? '사생실' : '강의실') +
+          '로 가정합니다. 공간을 눌러 유형을 고치거나 제외하세요. 호수와 크기는 적용 후 수정할 수 있습니다.'
       : '닫힌 공간을 찾지 못했습니다. 영역 보정으로 도면만 남기거나 벽선 감도를 바꿔 보세요.';
-    el('fit-info').textContent = spaces.length
-      ? (layout.box === wing ? '건물 안쪽의 넓은 직사각형' : '건물 전체 크기') +
-        '에 맞췄습니다.' +
-        (skipped ? ' 윤곽 또는 크기 조건에 맞지 않는 ' + skipped + '개는 적용되지 않습니다.' : '')
-      : '';
-    const level = el('level').value;
+    el('fit-info').textContent = matched
+      ? '봉소학사 2층 안내도 기준입니다. 다른 맞춤 방식을 고르면 사진 분석 결과만 표시합니다.'
+      : spaces.length
+        ? (layout.box === wing ? '건물 안쪽의 넓은 직사각형' : '건물 전체 크기') +
+          '에 맞췄습니다.' +
+          (skipped ? ' 윤곽 또는 크기 조건에 맞지 않는 ' + skipped + '개는 적용되지 않습니다.' : '')
+        : '';
     const existing = (p === current && level === floor ? plan : getPlan(p, level))?.rooms.length;
     el('trace').hidden = rooms.length > 0 || mode === 'crop';
     el('note').textContent = rooms.length
@@ -220,7 +254,7 @@ export function openScanner(buildings, current, floor, plan, apply) {
           color = off ? '#697178' : colors[kind] || types[kind][2];
         const on = selected === i,
           size = Math.min(17 * unit, h * 0.37, w * 0.27);
-        const label = off ? '제외' : types[kind][0];
+        const label = off ? '제외' : spaces[i].no || types[kind][0];
         const len = (label.length + 1) * size;
         return `<g data-room="${i}" transform="translate(${x} ${y})">
         <rect width="${w}" height="${h}" fill="${color}" fill-opacity="${off ? 0.05 : on ? 0.29 : 0.16}" stroke="${color}" stroke-width="${(on ? 5 : 2) * unit}" ${off ? 'stroke-dasharray="7 5"' : ''}/>
@@ -303,7 +337,8 @@ export function openScanner(buildings, current, floor, plan, apply) {
       source = input;
       points = handles;
       photo = image;
-      spaces = next;
+      detected = next;
+      registered = !example && matchBongso(next);
       selected = 0;
       demo = example;
       revised = false;

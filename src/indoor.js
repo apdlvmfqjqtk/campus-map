@@ -1,4 +1,5 @@
 import { METRES } from './campus.js';
+import { bongsoKey, bongsoRooms } from './bongso.js';
 import { closest, distance, inside } from './paths.js';
 
 // Plan coordinates are metres along the main walls of the original footprint.
@@ -7,6 +8,9 @@ export const types = {
   lab: ['실습실', 'monitor', '#087f87', '#d0f1ed'],
   office: ['연구실', 'building-2', '#a66a25', '#ffedce'],
   hall: ['복도', 'arrow-left-right', '#627284', '#f1f4f6'],
+  dorm: ['사생실', 'bed-double', '#225faa', '#deedff'],
+  shower: ['샤워실', 'shower', '#157d94', '#d5f3fa'],
+  wash: ['세면실', 'wash', '#117c6c', '#d6f3e7'],
   lounge: ['휴게실', 'sofa', '#549034', '#e2f3d6'],
   stairs: ['계단', 'stairs', '#485e70', '#e3ebf2'],
   lift: ['엘리베이터', 'lift', '#7454b1', '#eae3fc'],
@@ -284,6 +288,13 @@ export function oldBanyaPlan(p, level) {
     return null;
   }
 }
+export function defaultPlan(p, level) {
+  const key = keyOf(p, level);
+  if (key === sampleKey) return example();
+  if (key === bongsoKey)
+    return { ...blank(p, level), rooms: bongsoRooms.map(({ kind, x, y, w, h, no }) => room(kind, x, y, w, h, no)) };
+  return null;
+}
 const plans = new Map();
 export function getPlan(p, level) {
   const key = keyOf(p, level);
@@ -295,7 +306,7 @@ export function getPlan(p, level) {
     } catch {
       /* The editor can still export JSON if storage is unavailable. */
     }
-    plans.set(key, data ?? (key === sampleKey ? example() : null));
+    plans.set(key, data ?? defaultPlan(p, level));
   }
   return plans.get(key);
 }
@@ -320,14 +331,24 @@ export function blank(p, level) {
 }
 export function searchIndoor(p, query) {
   const norm = (s) => s.toLowerCase().replace(/[\s.·-]/g, '');
-  if (!query || query === norm(p.name)) return;
+  if (!query) return;
+  const name = norm(p.name);
+  query = norm(query);
+  if (!query || name.includes(query)) return;
+  const short = name.replace(/학사$/, '');
+  if (p.type === 'dorm' && query.startsWith(short) && !query.startsWith(name))
+    query = name + query.slice(short.length);
   for (const level of levels(p)) {
     const plan = getPlan(p, level);
-    if (!plan) continue;
+    if (!plan?.rooms.length) continue;
+    const floorNames = [level.toLowerCase(), level.replace(/^(\d+)F$/, '$1층')];
+    const prefix = floorNames.map((f) => name + f).find((s) => query.startsWith(s));
+    if (prefix === query) return { plan, level, index: -1, item: plan.example ? '예시 도면' : '실내 지도' };
+    const term = prefix ? query.slice(prefix.length) : query;
     const index = plan.rooms.findIndex((r) => {
       const number = r.no && !r.no.endsWith('호') ? r.no + '호' : r.no;
       return [r.no, number, r.name, labelOf(r), number + r.name].some(
-        (txt) => norm(p.name + txt).includes(query) && !norm(p.name).includes(query)
+        (txt) => (prefix ? norm(txt) : name + norm(txt)).includes(term)
       );
     });
     if (index >= 0) return { plan, level, index };

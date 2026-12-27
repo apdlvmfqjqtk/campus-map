@@ -3,7 +3,7 @@ import { network } from './paths.js';
 import { createView } from './view.js';
 import { frontViews } from './landmarks.js';
 import { icon } from './icons.js';
-import { getPlan, searchIndoor, levels } from './indoor.js';
+import { getPlan, searchIndoor, levels, storedPlan } from './indoor.js';
 import { createStudio } from './studio.js';
 import { escapeText } from './blueprint.js';
 import { loadEntries, entryText, createEntryEditor } from './entrances.js';
@@ -233,7 +233,7 @@ function planBadge(p, level) {
     ? ''
     : plan.example
       ? '<small class="sample">예시 도면</small>'
-      : '<small>내 도면</small>';
+      : storedPlan(p, level) ? '<small>내 도면</small>' : '<small>안내도 기준</small>';
 }
 function floorRows(p) {
   return levels(p).map((f) => {
@@ -733,6 +733,11 @@ async function init() {
   setupWalkReview(campuses.ns);
   if (location.hash === '#indoor' || location.hash === '#scan') indoors();
   if (location.hash === '#scan') studio.scan();
+  const floorLink = location.hash.match(/^#indoor\/([a-z]\d+)\/(\d+F|B\d+|L)$/);
+  if (floorLink) {
+    const building = Object.values(campuses).flatMap((c) => c.places).find((p) => p.id === floorLink[1]);
+    if (building?.levels && levels(building).includes(floorLink[2])) studio.open(building, floorLink[2], -1);
+  }
   if (location.hash === '#parking') switchTab('parking');
   requestAnimationFrame(() => ($('#loading').hidden = true));
 }

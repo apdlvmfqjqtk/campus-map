@@ -248,6 +248,8 @@ body.night #studio {
   gap: 10px;
 }
 #ed-kinds {
+  max-height: calc(100dvh - 165px);
+  overflow-y: auto;
   top: 52px;
   right: 0;
   width: 156px;

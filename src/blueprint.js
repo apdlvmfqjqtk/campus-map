@@ -30,6 +30,7 @@ function label(r, k) {
     cx = x + w / 2,
     cy = y + h / 2;
   if (kind === 'hall') {
+    if (Math.max(w, h) < 5 && r.name === types.hall[0]) return '';
     const wide = w >= h;
     const size = Math.min(14 / k, Math.max(w, h) / 8, Math.min(w, h) * 0.59);
     if (size * k < 7) return '';
@@ -40,7 +41,8 @@ function label(r, k) {
     h * (k < 5 ? 0.48 : 0.26),
     w / Math.max(2.4, (r.no || '').length * 0.72 + 0.7)
   );
-  const fs = Math.min(size * 0.79, (w - 0.8) / Math.max(2, r.name.length));
+  const title = kind === 'lift' && w < 3 && r.name === types.lift[0] ? '승강기' : r.name;
+  const fs = Math.min(size * 0.79, (w - 0.6) / Math.max(2, title.length));
   const hasName = fs * k >= 8 && h * k >= 32;
   const numY = hasName ? -0.55 * size : 0;
   let body = '';
@@ -51,7 +53,7 @@ function label(r, k) {
     body = `<g transform="translate(${-sz / 2} ${hasName ? -sz + size * 0.08 : -sz / 2})" color="${tone}">${icon(symbol, sz)}</g>`;
   }
   if (hasName)
-    body += `<text y="${size * 0.78}" font-size="${fs}" fill="#304656" font-weight="600">${escapeText(r.name)}</text>`;
+    body += `<text y="${size * 0.78}" font-size="${fs}" fill="#304656" font-weight="600">${escapeText(title)}</text>`;
   return `<g transform="translate(${cx} ${cy})">${body}</g>`;
 }
 
@@ -74,15 +76,16 @@ export function blueprint(frame, plan, index, k, invalid, reference) {
     labels = '',
     handles = '';
   const ref = !!reference;
+  const residence = rooms.some((r) => r.kind === 'dorm');
   rooms.forEach((r, i) => {
     const { x, y, w, h, kind } = r;
     const active = i === index,
       wall = kind === 'wall';
     const tone = active ? (invalid ? '#e95241' : '#008361') : '#526577';
-    fill += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${active ? (invalid ? '#ffdfdb' : '#c8f2e1') : types[kind][3]}" fill-opacity="${ref ? 0.56 : 1}" stroke="${kind === 'hall' ? '#9eafb9' : '#546774'}" stroke-width="${wall ? 0.05 : kind === 'hall' ? 0.1 : 0.255}"/>`;
+    fill += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${active ? (invalid ? '#ffdfdb' : '#c8f2e1') : types[kind][3]}" fill-opacity="${ref ? 0.56 : 1}" stroke="${kind === 'hall' ? (residence ? 'none' : '#9eafb9') : '#546774'}" stroke-width="${wall ? 0.05 : kind === 'hall' ? 0.1 : 0.255}"/>`;
     if (kind === 'stairs') {
       for (let j = 1; j < 11; j++) {
-        fill += `<path d="M${x + (w * j) / 11} ${y + 0.2}v${h - 0.4}" stroke="#b6c5d1" stroke-width=".09"/>`;
+        fill += `<path d="M${x + 0.2} ${y + (h * j) / 11}h${w - 0.4}" stroke="#b6c5d1" stroke-width=".09"/>`;
       }
     }
     if (kind === 'classroom' || kind === 'lab') {

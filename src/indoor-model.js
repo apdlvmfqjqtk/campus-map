@@ -126,7 +126,7 @@ export function makeInterior(p, plan, selected = -1, inCampus = false) {
           1.36,
           d * 0.39
         );
-    } else if (Math.min(w, d) > 3) {
+    } else if ((kind === 'office' || kind === 'lounge') && Math.min(w, d) > 3) {
       box(kind === 'office' ? '#d3a774' : '#91ba67', cx, 0.55, cz, w * 0.55, 0.9, d * 0.28);
       box('#91a5b4', cx, 0.45, cz + d * 0.25, w * 0.32, 0.65, d * 0.14);
     }
@@ -364,15 +364,17 @@ export function roomTags(host, plan, onSelect) {
   overlay.className = 'room-tags';
   host.append(overlay);
   const items = [];
+  const dorm = plan.rooms.some((r) => r.kind === 'dorm');
   for (const [i, r] of plan.rooms.entries()) {
-    if (!r.no.trim() || r.kind === 'wall') continue;
+    const label = r.no.trim() || (dorm && r.kind !== 'hall' ? r.name : '');
+    if (!label || r.kind === 'wall') continue;
     const tag = document.createElement('button');
     tag.type = 'button';
-    tag.textContent = r.no;
+    tag.textContent = label;
     tag.title = r.name;
     tag.onclick = () => onSelect(i);
     overlay.append(tag);
-    items.push({ tag, i, x: r.x + r.w / 2, y: r.y + r.h / 2, w: Math.min(110, 14 + r.no.length * 8) });
+    items.push({ tag, i, x: r.x + r.w / 2, y: r.y + r.h / 2, w: Math.min(110, 14 + label.length * (r.no ? 8 : 12)) });
   }
   return {
     remove: () => overlay.remove(),

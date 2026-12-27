@@ -4,8 +4,7 @@ import {
   types,
   sides,
   frameOf,
-  example,
-  sampleKey,
+  defaultPlan,
   blank,
   getPlan,
   storedPlan,
@@ -90,7 +89,7 @@ const ui = `
           <g id="ed-paper"></g>
         </svg>
         <canvas id="ed-model" aria-label="실내 3D 미리보기" hidden></canvas>
-        <div id="ed-warning" hidden>${icon('info', 15)} 예시 도면 · 실제 배치와 다릅니다</div>
+        <div id="ed-warning" hidden>${icon('info', 15)}<span></span></div>
         <div id="ed-notice" role="status" hidden></div>
       </div>
       <div class="ed-tail">
@@ -207,7 +206,12 @@ export function createStudio(campuses, onClose) {
       levels(p).map((f) => [f, f]),
       level
     );
-    el('reset').hidden = plan.key !== sampleKey;
+    const base = defaultPlan(p, level);
+    el('reset').hidden = !base;
+    const title = base?.example ? '예시 도면 복원' : '안내도 배치 복원';
+    el('reset').title = title;
+    el('reset').setAttribute('aria-label', title);
+    el('reset').querySelector('span').textContent = title;
     el('legacy').hidden = !oldBanyaPlan(p, level);
     const available = levels(p).filter((f) => f !== level && getPlan(p, f)?.rooms.length);
     el('copy-entry').hidden = !available.length;
@@ -256,7 +260,11 @@ export function createStudio(campuses, onClose) {
   };
   function status() {
     el('state').textContent = dirty() ? '저장되지 않음' : storedPlan(p, level) ? '저장됨' : '';
-    el('warning').hidden = !plan.example;
+    const posted = !dirty() && !storedPlan(p, level) && !plan.example && plan.rooms.length;
+    el('warning').hidden = !plan.example && !posted;
+    el('warning').querySelector('span').textContent = plan.example
+      ? '예시 도면 · 실제 배치와 다릅니다'
+      : '게시 안내도 기준 · 치수 추정 · 출입문 미확인';
     el('undo').disabled = !undo.length;
     el('redo').disabled = !redo.length;
   }
@@ -320,7 +328,7 @@ export function createStudio(campuses, onClose) {
     flash('배치와 호수를 복사했습니다. 이 층에 맞게 호수를 수정하세요.');
   };
   el('empty').onclick = () => change(blank(p, level));
-  el('reset').onclick = () => change(example());
+  el('reset').onclick = () => change(defaultPlan(p, level));
   function download(json, suffix = '') {
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));

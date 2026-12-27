@@ -112,10 +112,28 @@ export function straighten(source, points) {
 }
 
 // Only the calibrated portion lives on as a temporary background in the editor.
-export function underlay(source, { box, sx, sy, left, top }) {
+export function underlay(source, { box, sx, sy, left, top, regions, rooms }) {
   const pad = 5;
   const c = canvas(box.w / sx + 2 * pad, box.h / sy + 2 * pad);
-  c.getContext('2d').drawImage(source, pad - left, pad - top);
+  const ctx = c.getContext('2d');
+  if (regions) {
+    // The schematic stretches its two corridors differently from the modeled
+    // footprint. Register each source cell to its own editable rectangle.
+    for (const r of rooms) {
+      const s = regions[r.id];
+      ctx.drawImage(
+        source,
+        s.x,
+        s.y,
+        s.w,
+        s.h,
+        pad + (r.x - box.x) / sx,
+        pad + (r.y - box.y) / sy,
+        r.w / sx,
+        r.h / sy
+      );
+    }
+  } else ctx.drawImage(source, pad - left, pad - top);
   return new Promise((resolve, reject) =>
     c.toBlob((blob) => {
       if (!blob) return reject(Error('사진 배경을 만들지 못했습니다.'));
