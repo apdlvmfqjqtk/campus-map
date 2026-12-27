@@ -418,6 +418,8 @@ export function terrain(campus, links, flat = false, spaces = parkingSpaces(camp
   const trees = [...beds3D],
     taken = new Set();
   function tree(x, z, r, avenue = false, planted = false) {
+    const key = Math.floor(x / 2.1) + ',' + Math.floor(z / 2.1);
+    if (taken.has(key) || (!planted && !clear(x, z, r * 0.64))) return;
     // Leave the open lawns beside the Bio Center and Humanities approach
     // to the hand-placed trees instead of scattering a second canopy there.
     if (specimens.length && (
@@ -426,9 +428,6 @@ export function terrain(campus, links, flat = false, spaces = parkingSpaces(camp
       specimens.some(([u, v, radius]) =>
         Math.abs(x - u) < r + radius && Math.hypot(u - x, v - z) < (r + radius) * 0.88)
     )) return;
-    if (!planted && !clear(x, z, r * 0.64)) return;
-    const key = Math.floor(x / 2.1) + ',' + Math.floor(z / 2.1);
-    if (taken.has(key)) return;
     taken.add(key);
     trees.push([x, z, r, avenue]);
     disk(x, z, r * 1.15, '#54713e14');

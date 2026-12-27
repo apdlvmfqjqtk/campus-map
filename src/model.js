@@ -8,46 +8,14 @@ import { elevations, windowRuns, elevationMap, lettering } from './facades.js';
 const cube = new T.BoxGeometry().toNonIndexed();
 const round = new T.CylinderGeometry(1, 1, 1, 24).toNonIndexed();
 const sphere = new T.DodecahedronGeometry(1, 0);
-const cone = new T.ConeGeometry(1, 1, 8).toNonIndexed();
+const post = new T.CylinderGeometry(1, 1, 1, 8).toNonIndexed();
 const color = new T.Color();
-const stem = new T.CylinderGeometry(0.66, 1, 1, 6);
-// A shared crown with irregular edges and small sprays catching the light.
-// Only entrance plantings use this geometry. The distant woods stay simple.
-function foliage() {
-  const rng = randomSource(390);
-  const base = new T.IcosahedronGeometry(1, 1);
-  const v = base.attributes.position;
-  const pos = [], colors = [];
-  function vertex(p, tone) {
-    pos.push(p.x, p.y, p.z);
-    colors.push(tone, tone, tone);
-  }
-  for (let i = 0; i < v.count; i += 3) {
-    const a = new T.Vector3().fromBufferAttribute(v, i);
-    const b = new T.Vector3().fromBufferAttribute(v, i + 1);
-    const c = new T.Vector3().fromBufferAttribute(v, i + 2);
-    const mid = a.clone().add(b).add(c).normalize();
-    const light = 0.72 + mid.y * 0.37;
-    for (const p of [a, b, c])
-      vertex(p.clone().multiplyScalar(0.87 + 0.12 * Math.sin(p.x * 34 + p.y * 21 + p.z * 19)), light);
-    const u = b.clone().sub(a), w = c.clone().sub(a);
-    for (let j = 0; j < 3; j++) {
-      const q = mid.clone().multiplyScalar(0.89 + rng() * 0.21)
-        .addScaledVector(u, rng() - 0.54).addScaledVector(w, rng() - 0.56);
-      const tone = light * (0.51 + rng() * 1.47);
-      vertex(q.clone().addScaledVector(u, -0.44), tone * 0.76);
-      vertex(q.clone().addScaledVector(u, 0.46), tone);
-      vertex(q.clone().addScaledVector(mid, 0.14).addScaledVector(w, 0.58), tone * 1.27);
-    }
-  }
-  base.dispose();
-  const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
-  g.computeVertexNormals();
-  return g;
-}
-const leaves = foliage();
+
+// One smooth crown per tree. Distant woods use a 20-triangle silhouette.
+const canopy = new T.SphereGeometry(1, 10, 6);
+const woodland = new T.IcosahedronGeometry(1, 0);
+woodland.attributes.normal.copy(woodland.attributes.position);
+const trunk = new T.CylinderGeometry(0.7, 1, 1, 4, 1, true);
 
 // Bake small architectural details into a single mesh per landmark.
 class Parts {
@@ -75,7 +43,7 @@ class Parts {
     this.solid(cube, ...args);
   }
   cylinder(col, x, y, z, r, h) {
-    this.solid(round, col, x, y, z, r, h, r);
+    this.solid(r < 0.34 ? post : round, col, x, y, z, r, h, r);
   }
   shrub(col, x, y, z, r, h) {
     this.solid(sphere, col, x, y, z, r, h, r);
@@ -152,10 +120,14 @@ function facade(style) {
   return map;
 }
 
+function buildingHeight({ style, levels }) {
+  return levels * (style === 'tower' ? 1.48 : 1.95) + (style === 'gym' ? 4 : style === 'concert' ? 3 : 0);
+}
+
 function structure(p, parts, texture, rng) {
   const { style, levels } = p,
     [x, z] = p.pos;
-  const h = levels * (style === 'tower' ? 1.48 : 1.95) + (style === 'gym' ? 4 : style === 'concert' ? 3 : 0);
+  const h = buildingHeight(p);
   const glocal = p.id.startsWith('c');
   const elevation = elevations[p.id];
   // The circular terraces are lower than the main block. Keep the full footprint for plans.
@@ -435,93 +407,48 @@ function outdoor(p, parts) {
   }
 }
 
-function vegetation(trees, group, heightAt) {
+export function addVegetation(group, trees, heightAt) {
   const rng = randomSource(275);
+  const greens = ['#76aa5c', '#86b65e', '#579968', '#9dbd60', '#64a359', '#7dac58', '#5f9654'];
   const clusters = new Map();
-  function add(geo, color, x, y, z, w, h, d, rotation) {
-    if (!clusters.has(geo)) clusters.set(geo, []);
-    clusters.get(geo).push([color, x, y, z, w, h, d, rotation]);
+  function add(geometry, cell, col, x, y, z, r, h) {
+    if (!clusters.has(geometry)) clusters.set(geometry, new Map());
+    const tiles = clusters.get(geometry);
+    if (!tiles.has(cell)) tiles.set(cell, []);
+    tiles.get(cell).push([col, x, y, z, r, h]);
   }
-  const greens = ['#76af62', '#89bc68', '#5a9e6a', '#a5c962', '#69aa66', '#91bf66', '#5f9f54', '#b3cf70'];
-  function specimen(x, z, r, kind, h) {
-    const ground = heightAt(x, z), pine = kind === 'pine', shrub = kind === 'bush';
-    const needle = kind === 'spire';
-    const palette = pine ? ['#2f5439', '#416842', '#547a3f', '#527336'] :
-      needle ? (r > 0.8 ? ['#244832', '#427533', '#527f38', '#446c2c'] : ['#6b7426', '#949839', '#acaa45', '#56712c']) :
-      shrub ? ['#354f2d', '#4c6c32', '#648338', '#738e47'] :
-      ['#355b35', '#4d723c', '#638439', '#83a04a'];
-    const point = (u, y, v) => new T.Vector3(x + u, ground + y, z + v);
-    function branch(a, b, size) {
-      const dir = b.clone().sub(a), mid = a.clone().lerp(b, 0.5);
-      const rotation = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), dir.clone().normalize());
-      add(stem, pine ? '#624436' : '#4d4034', mid.x, mid.y, mid.z, size, dir.length(), size, rotation);
-    }
-    function crown(u, y, v, w, rise, shade) {
-      add(leaves, palette[shade], x + u, ground + y, z + v, w, rise, w * 0.91);
-    }
-    if (shrub || needle) {
-      crown(0, h * 0.44, 0, r * 0.88, h * 0.55, 0);
-      for (let i = 0; i < 7; i++) {
-        const a = i * 2.4, t = i / 7;
-        const offset = r * (needle ? (1 - t) * 0.52 : 0.49);
-        crown(offset * Math.cos(a), h * (0.3 + 0.41 * t), offset * Math.sin(a),
-          r * (needle ? 0.66 - t * 0.29 : 0.57), h * 0.33, 1 + (i % 3));
-      }
-      return;
-    }
-    const trunk = r * 0.054;
-    branch(point(0, -0.08, 0), point(0, h * 0.47, 0), trunk);
-    branch(point(0, h * 0.46, 0), point(r * 0.09, h * 0.91, 0), trunk * 0.69);
-    const start = rng() * Math.PI;
-    for (let i = 0; i < 10; i++) {
-      const angle = start + 2.4 * i, t = i / 10, a = Math.cos(angle), b = Math.sin(angle);
-      const d = r * (0.69 + rng() * 0.18) * (1 - t * t * 0.91);
-      const y = h * ((pine ? 0.54 : 0.61) + t * (pine ? 0.44 : 0.37) + rng() * 0.055);
-      const elbow = point(a * d * 0.56, y - 0.105 * h, b * d * 0.56);
-      branch(point(0, y - h * 0.26, 0), elbow, trunk * 0.57);
-      branch(elbow, point(a * d, y, b * d), trunk * 0.34);
-      const width = r * (pine ? 0.37 : 0.43), dy = width * (pine ? 0.36 : 0.87);
-      crown(a * d, y, b * d, width, dy, i % 3);
-      for (const s of [-1, 1])
-        crown(a * d + b * width * s * 0.63, y + dy * 0.48, b * d - a * width * s * 0.63,
-          width * 0.64, dy * 0.83, 1 + Math.floor(rng() * 3));
-    }
-  }
-  for (const [x, z, r, avenue, height] of trees) {
-    if (height) {
-      specimen(x, z, r, avenue, height);
+  for (const [x, z, r, kind, height] of trees) {
+    const ground = heightAt(x, z);
+    const shade = greens[Math.floor(rng() * greens.length)];
+    if (kind === 'bush' || kind === 'spire') {
+      const col = kind === 'bush' ? '#62843f' : r > 0.8 ? '#42764c' : '#95aa4c';
+      add(canopy, 0, col, x, ground + height * 0.46, z, r, height * 0.54);
       continue;
     }
-    const pine = !avenue && rng() < 0.28;
-    const h = r * (avenue ? 2.35 : 1.8) + 0.35;
-    const c = greens[Math.floor(rng() * greens.length)];
-    add(cube, '#97785a', x, h * 0.34, z, 0.21 * r, h * 0.68, 0.21 * r);
-    if (pine) {
-      const shade = rng() < 0.5 ? '#468c68' : '#599968';
-      add(cone, shade, x, h * 0.79, z, r * 0.85, h * 1.27, r * 0.85);
-      add(cone, shade, x, h * 1.18, z, r * 0.68, h * 1.17, r * 0.68);
-    } else {
-      add(sphere, c, x, h * 0.77, z, r, r * (avenue ? 1.2 : 0.97), r * 0.96);
-      if (!avenue && r > 1.6)
-        add(sphere, c, x + r * 0.54, h * 0.68, z + r * 0.41, r * 0.65, r * 0.69, r * 0.67);
-    }
+    // The terrain generator marks avenue trees with true. Forecourt trees
+    // have a species name and a height from the street-view reference.
+    const avenue = kind === true;
+    const pine = kind === 'pine' || (!kind && rng() < 0.28);
+    const h = height ?? r * (avenue ? 3.05 : pine ? 3.15 : 2.44) + 0.29;
+    const ry = h * (pine && height ? 0.24 : height ? 0.33 : 0.41);
+    const col = pine ? '#498963' : height ? '#69994c' : shade;
+    // Separate forest tiles let Three.js skip offscreen crowns when zoomed in.
+    const cell = height ? 0 : Math.floor(x / 104) + 8 * Math.floor(z / 104);
+    add(height ? canopy : woodland, cell, col, x, ground + h - ry, z, r * (pine && !height ? 0.81 : 1), ry);
+    const stemHeight = h - ry * 1.6;
+    add(trunk, 0, '#85664c', x, ground + stemHeight / 2 - 0.05, z, r * 0.094, stemHeight + 0.1);
   }
-  for (const [geometry, items] of clusters) {
-    const m = new T.InstancedMesh(geometry, new T.MeshLambertMaterial({
-      flatShading: true, vertexColors: geometry === leaves,
-    }), items.length);
-    const obj = new T.Object3D();
-    items.forEach(([col, x, y, z, w, h, d, rotation], i) => {
-      obj.position.set(x, geometry === stem || geometry === leaves ? y : y + heightAt(x, z), z);
-      obj.scale.set(w, h, d);
-      if (rotation) obj.quaternion.copy(rotation);
-      else obj.rotation.y = rng() * 6;
-      obj.updateMatrix();
-      m.setMatrixAt(i, obj.matrix);
-      m.setColorAt(i, color.set(col));
-    });
-    m.castShadow = m.receiveShadow = true;
-    group.add(m);
+  const transform = new T.Matrix4();
+  for (const [geometry, tiles] of clusters) {
+    for (const items of tiles.values()) {
+      const mesh = new T.InstancedMesh(geometry, new T.MeshLambertMaterial(), items.length);
+      items.forEach(([col, x, y, z, r, h], i) => {
+        mesh.setMatrixAt(i, transform.makeScale(r, h, r).setPosition(x, y, z));
+        mesh.setColorAt(i, color.set(col));
+      });
+      mesh.castShadow = mesh.receiveShadow = true;
+      group.add(mesh);
+    }
   }
 }
 
@@ -557,9 +484,9 @@ function parkingPaint(parts, spaces) {
   }
 }
 
-// Low stone borders, tree wells and paver joints are visible from the street.
+// Low stone borders and paver joints are visible from the street.
 // All points follow the same triangulated ground as the parking stripes.
-function landscapeDetails(parts, trees) {
+function landscapeDetails(parts) {
   function edging(points, width, h, color) {
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1], b = points[i], len = distance(a, b);
@@ -569,11 +496,6 @@ function landscapeDetails(parts, trees) {
         parts.box(color, x, h / 2 - 0.026, z, len / n, h, width, angle);
       }
     }
-  }
-  for (const [x,z,r,kind,height] of trees) {
-    if (!height || kind === 'spire') continue;
-    const size = kind === 'bush' ? r * 0.88 : Math.min(0.46, r * 0.34);
-    parts.cylinder('#594f40', x, -0.014, z, size, 0.024);
   }
   for (const x of [12, 26]) {
     for (const z of [-7, -1, 4]) {
@@ -597,41 +519,40 @@ function landscapeDetails(parts, trees) {
   }
 }
 
-function parkedCars(cars, spaces, heightAt, trees) {
+function parkedCars(cars, spaces, heightAt, glocal) {
   const parts = new Parts(),
     rng = randomSource(65);
   parkingPaint(parts, spaces);
-  if (trees) landscapeDetails(parts, trees);
-  // Small tapered cabins and wheels keep cars readable at street height.
+  if (glocal) landscapeDetails(parts);
+  // Flat wheel and light faces replace small solids on each car.
   const palette = ['#f6f5ef', '#b7bec0', '#373b42', '#262a33', '#f7f6ee', '#f6f4ed', '#737e89'];
   for (const [x, z, a] of cars) {
     const body = palette[Math.floor(rng() * palette.length)];
     const angle = a + (rng() < 0.5 ? 0 : Math.PI);
     const c = Math.cos(angle), s = Math.sin(angle);
     const p = (u, y, v) => [x + u * c - v * s, y, z + u * s + v * c];
-    const box = (col, u, y, v, w, h, d) => parts.box(col, ...p(u, y, v), w, h, d, angle);
     const quad = (col, a, b, c, d) => parts.face(col, a, b, c, a, c, d);
     const tall = rng() < 0.38;
     const roof = tall ? 0.77 : 0.67, rear = tall ? -0.76 : -0.52;
-    box(body, 0, 0.3, 0, 0.86, 0.37, 2.02);
-    box('#30343a', 0, 0.24, 1.014, 0.54, 0.14, 0.017);
+    parts.box(body, x, 0.3, z, 0.86, 0.37, 2.02, angle);
     for (const k of [-1, 1]) {
       const edge = k * 0.42, top = k * 0.353;
       quad('#263542', p(edge, 0.48, -0.89), p(edge, 0.48, 0.63),
         p(top, roof, 0.22), p(top, roof, rear));
-      box(body, k * 0.393, (roof + 0.48) / 2, -0.1, 0.066, roof - 0.47, 0.038);
-      box('#fff8de', k * 0.317, 0.396, 1.018, 0.2, 0.067, 0.025);
-      box('#af3635', k * 0.316, 0.389, -1.018, 0.19, 0.071, 0.025);
+      for (const s of [-1, 1]) {
+        const light = (u, y) => p(k * u, y, s * 1.018);
+        quad(s > 0 ? '#fff8de' : '#af3635', light(0.22, 0.35), light(0.41, 0.35),
+          light(0.41, 0.43), light(0.22, 0.43));
+      }
       for (const v of [-0.62, 0.62]) {
-        const rim = (j) => p(k * 0.446, 0.135 + 0.153 * Math.sin(j), v + 0.153 * Math.cos(j));
-        for (let j = 0; j < 8; j++)
-          parts.face('#23252a', p(k * 0.447, 0.135, v), rim(j * Math.PI / 4), rim((j + 1) * Math.PI / 4));
-        box('#a2a5a6', k * 0.446, 0.135, v, 0.02, 0.136, 0.136);
+        const rim = (u, y) => p(k * 0.44, y, v + u);
+        quad('#23252a', rim(-0.14, 0.04), rim(0.14, 0.04), rim(0.14, 0.24), rim(-0.14, 0.24));
+        quad('#23252a', rim(-0.14, 0.04), rim(-0.08, -0.02), rim(0.08, -0.02), rim(0.14, 0.04));
       }
     }
     quad('#3e515e', p(-0.42, 0.48, 0.63), p(0.42, 0.48, 0.63), p(0.353, roof, 0.22), p(-0.353, roof, 0.22));
     quad('#394751', p(-0.42, 0.48, -0.89), p(0.42, 0.48, -0.89), p(0.353, roof, rear), p(-0.353, roof, rear));
-    box(body, 0, roof, (0.22 + rear) / 2, 0.73, 0.041, 0.25 - rear);
+    quad(body, p(-0.353, roof, rear), p(0.353, roof, rear), p(0.353, roof, 0.22), p(-0.353, roof, 0.22));
   }
   for (let i = 0; i < parts.pos.length; i += 3)
     parts.pos[i + 1] += heightAt(parts.pos[i], parts.pos[i + 2]);
@@ -666,8 +587,14 @@ export function build(campus, links, webgl) {
   const textures = {},
     targets = [];
   for (const p of campus.places) {
-    const parts = new Parts();
     p.objects = [];
+    p.baseHeight = heightAt(...p.pos);
+    if (!webgl) {
+      // The 2D fallback only needs heights for the floor picker and labels.
+      p.height = p.wallHeight = buildingHeight(p);
+      continue;
+    }
+    const parts = new Parts();
     if (p.levels) {
       const skin = elevations[p.id] ? p.id : p.style;
       textures[skin] ??= elevations[p.id] ? elevationMap(p) : facade(p.style);
@@ -687,7 +614,6 @@ export function build(campus, links, webgl) {
       hit.rotation.x = -Math.PI / 2;
       p.objects.push(hit);
     }
-    p.baseHeight = heightAt(...p.pos);
     p.objects.forEach((m) => {
       m.position.y += p.baseHeight;
       m.userData.place = p;
@@ -695,25 +621,29 @@ export function build(campus, links, webgl) {
       targets.push(m);
     });
   }
-  let vehicles = parkedCars(cars, spaces, heightAt, campus.key === 'ns' && trees);
-  group.add(vehicles);
-  vegetation(trees, grove, heightAt);
+  let vehicles;
+  if (webgl) {
+    vehicles = parkedCars(cars, spaces, heightAt, campus.key === 'ns');
+    group.add(vehicles);
+    addVegetation(grove, trees, heightAt);
+  }
   // Keep the new door approach clear of parked cars and trees.
   function refreshAccess(links) {
     const next = terrain(campus, links, !webgl);
     ground.image = next.canvas;
     ground.needsUpdate = true;
+    if (!webgl) return;
     group.remove(vehicles);
     vehicles.geometry.dispose();
     vehicles.material.dispose();
-    vehicles = parkedCars(next.cars, next.spaces, heightAt, campus.key === 'ns' && next.trees);
+    vehicles = parkedCars(next.cars, next.spaces, heightAt, campus.key === 'ns');
     group.add(vehicles);
     for (const mesh of grove.children) {
       mesh.dispose();
       mesh.material.dispose();
     }
     grove.clear();
-    vegetation(next.trees, grove, heightAt);
+    addVegetation(grove, next.trees, heightAt);
   }
   return { group, grove, targets, refreshAccess, heightAt };
 }

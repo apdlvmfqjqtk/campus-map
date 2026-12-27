@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { nonsan, daejeon, findFacility, rect, METRES, roadSurfaces } from '../src/campus.js';
 import { createRelief } from '../src/relief.js';
+import { addVegetation } from '../src/model.js';
+import { Group } from '../vendor/three.module.min.js';
 import { forecourts } from '../src/plantings.js';
 import { parkingSpaces } from '../src/terrain.js';
 import { parkingArea } from '../src/parking.js';
@@ -267,7 +269,8 @@ for (const campus of [ns, daejeon()]) {
 }
 
 {
-  const { heightAt } = createRelief(ns);
+  const { divisions, heightAt } = createRelief(ns);
+  assert((divisions + 1) ** 2 < 65536, 'Terrain should fit 16-bit indices');
   const { links } = network(ns), spaces = parkingSpaces(ns, links);
   const { asphalt } = surfaceLayout(ns);
   const buildings = ns.places.filter((p) => p.levels);
@@ -285,6 +288,19 @@ for (const campus of [ns, daejeon()]) {
     assert(rise / 0.15 < 0.07, 'excessive grade at stall ' + [x,z]);
   }
   const beds = forecourts(ns, links, spaces);
+  const grove = new Group();
+  const samples = [...beds, [-120, 76, 1.8, false], [120, 35, 1.4, true]];
+  addVegetation(grove, samples, heightAt);
+  let instances = 0;
+  for (const mesh of grove.children) {
+    assert(mesh.isInstancedMesh);
+    const geo = mesh.geometry;
+    assert((geo.index?.count ?? geo.attributes.position.count) / 3 <= 100, 'Keep tree meshes simple');
+    assert(mesh.instanceMatrix.array.every(Number.isFinite));
+    instances += mesh.count;
+  }
+  const shrubs = samples.filter(([, , , kind]) => kind === 'bush' || kind === 'spire');
+  assert.equal(instances, samples.length * 2 - shrubs.length, 'One crown per plant and one trunk per tree');
   const near = (p, a, b) => distance(p, closest(p, a, b));
   assert(beds.some(([x, z]) => z > 0 && z < 6 && x > 23 && x < 29));
   assert(beds.some(([x, z]) => z < -88 && z > -90 && x > 8 && x < 16));

@@ -42,7 +42,10 @@ function sample(x, z) {
 
 export function createRelief(campus, enabled = true, size = 512) {
   if (!enabled || campus.key !== 'ns') return { divisions: 1, heightAt: () => 0, bottom: -0.15 };
-  const divisions = 384, stride = divisions + 1, step = size / divisions, half = size / 2;
+  // Keep the mesh below the 16-bit index limit. A one-cell diagonal margin
+  // includes every vertex supporting a point along a foundation or stall.
+  const divisions = 240, stride = divisions + 1, step = size / divisions, half = size / 2;
+  const margin = step * Math.SQRT2;
   const heights = new Float32Array(stride ** 2);
   const locked = new Uint8Array(heights.length);
   const bottom = -8;
@@ -86,7 +89,7 @@ export function createRelief(campus, enabled = true, size = 512) {
       for (let i = left; i <= right; i++) {
         const q = [coord(i), coord(j)];
         if (!inside(q, outline) && distance(q, p.pos) > 2 &&
-            !edges.some(([a, b]) => distance(q, closest(q, a, b)) < 2.2) &&
+            !edges.some(([a, b]) => distance(q, closest(q, a, b)) < margin) &&
             !entries.some(({ point }) => distance(point, q) < 4.3)) continue;
         const k = j * stride + i;
         heights[k] = (pads[p.id] - 38) / METRES;
@@ -133,17 +136,17 @@ export function createRelief(campus, enabled = true, size = 512) {
   for (const lot of campus.parking) {
     for (const [x, z, u, v] of lot.rows) {
       const a = [x, z], b = [u, v];
-      for (let j = Math.floor((Math.min(z, v) + half - 2.5) / step); coord(j) <= Math.max(z, v) + 2.5; j++) {
-        for (let i = Math.floor((Math.min(x, u) + half - 2.5) / step); coord(i) <= Math.max(x, u) + 2.5; i++) {
+      for (let j = Math.floor((Math.min(z, v) + half - margin) / step); coord(j) <= Math.max(z, v) + margin; j++) {
+        for (let i = Math.floor((Math.min(x, u) + half - margin) / step); coord(i) <= Math.max(x, u) + margin; i++) {
           const q = [coord(i), coord(j)];
-          if (distance(q, closest(q, a, b)) < 2.25) stalls[j * stride + i] = 1;
+          if (distance(q, closest(q, a, b)) < margin) stalls[j * stride + i] = 1;
         }
       }
     }
   }
   const next = heights.slice();
   // Each pair of relaxation passes writes the result back into heights.
-  const passes = 24 * 2;
+  const passes = 9 * 2;
   for (let pass = 0; pass < passes; pass++) {
     const src = pass % 2 ? next : heights, dst = pass % 2 ? heights : next;
     for (let j = 1; j < divisions; j++)

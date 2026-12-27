@@ -406,16 +406,8 @@ function glazing(f, x, y, z, w, h, cols, rows) {
 }
 
 function planting(f, x, z, size) {
-  f.post('#684f3c', x, size * 0.65, z, 0.08, size * 1.3);
-  for (let i = 0; i < 3; i++) {
-    const y = (0.64 + i * 0.4) * size, w = size * (0.44 - i * 0.079);
-    for (let j = 0; j < 5; j++) {
-      const a = i * 0.72 + j * 1.257;
-      const u = x + w * 0.59 * Math.sin(a), v = z + w * 0.59 * Math.cos(a);
-      f.shrub(j % 2 ? '#446134' : '#4c6e36', u, y, v, w * 0.74, w * 0.49);
-      f.shrub(j % 2 ? '#627d3b' : '#58743b', u, y + w * 0.31, v, w * 0.59, w * 0.39);
-    }
-  }
+  f.post('#684f3c', x, size * 0.42, z, 0.08, size * 0.84);
+  f.shrub('#628a43', x, size, z, size * 0.55, size * 0.58);
 }
 
 function dormPanel(f, x, w, levels, color, diagonal = false) {
