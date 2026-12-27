@@ -731,7 +731,8 @@ async function init() {
   loadCampus('ns');
   events();
   setupWalkReview(campuses.ns);
-  if (location.hash === '#indoor') indoors();
+  if (location.hash === '#indoor' || location.hash === '#scan') indoors();
+  if (location.hash === '#scan') studio.scan();
   if (location.hash === '#parking') switchTab('parking');
   requestAnimationFrame(() => ($('#loading').hidden = true));
 }

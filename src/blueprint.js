@@ -57,12 +57,13 @@ function label(r, k) {
 
 function referenceImage(frame, ref) {
   const sideways = ref.turns % 2 !== 0;
-  const width = (sideways ? frame.h : frame.w) * ref.scale;
-  const height = (sideways ? frame.w : frame.h) * ref.scale;
-  const cx = ref.x + frame.w * ref.scale / 2, cy = ref.y + frame.h * ref.scale / 2;
+  const box = ref.box || { x: 0, y: 0, w: frame.w, h: frame.h };
+  const width = (sideways ? box.h : box.w) * ref.scale;
+  const height = (sideways ? box.w : box.h) * ref.scale;
+  const cx = ref.x + box.x + box.w * ref.scale / 2, cy = ref.y + box.y + box.h * ref.scale / 2;
   return `<image href="${ref.url}" transform="translate(${cx} ${cy}) rotate(${ref.turns * 90 + ref.angle})"
     x="${-width / 2}" y="${-height / 2}" width="${width}" height="${height}"
-    opacity="${ref.opacity}" preserveAspectRatio="xMidYMid meet"/>`;
+    opacity="${ref.opacity}" preserveAspectRatio="${ref.box ? 'none' : 'xMidYMid meet'}"/>`;
 }
 
 export function blueprint(frame, plan, index, k, invalid, reference) {

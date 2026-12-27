@@ -22,6 +22,7 @@ import {
 } from './indoor.js';
 import { blueprint, escapeText as esc } from './blueprint.js';
 import { preview3D } from './indoor-model.js';
+import { openScanner } from './scan-ui.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(v, b));
 const opts = (entries, chosen) =>
@@ -56,10 +57,12 @@ const ui = `
     </div>
     <div class="ed-files">
       <span id="ed-state"></span>
+      ${button('scan', 'scan', '사진 인식', true)}
       ${button('options', 'ellipsis', '도면 메뉴')}
       ${button('save', 'save', '저장', true)}
       <div id="ed-menu" hidden>
         <label id="ed-copy-entry">${icon('copy', 18)}<select id="ed-copy-from" aria-label="같은 건물의 다른 층에서 복사"></select></label>
+        ${button('recognize', 'scan', '피난안내도 자동 인식', true)}
         ${button('reference', 'image-up', '배경 도면 불러오기', true)}
         ${button('export', 'download', '이 층 JSON 내보내기', true)}
         ${button('legacy', 'download', '분리 전 도면 내보내기', true)}
@@ -270,7 +273,7 @@ export function createStudio(campuses, onClose) {
   }
   el('save').onclick = save;
   function snapshot() {
-    return { json: serialize(), index };
+    return { json: serialize(), index, scanUrl: ref?.box && !ref.hidden ? ref.url : null };
   }
   function commit(before, paint = true) {
     if (before.json !== serialize()) {
@@ -291,6 +294,10 @@ export function createStudio(campuses, onClose) {
     to.push(snapshot());
     plan = JSON.parse(state.json);
     index = state.index;
+    if (ref?.box) {
+      ref.hidden = state.scanUrl !== ref.url;
+      el('trace').classList.toggle('on', !ref.hidden);
+    }
     setTool('pick');
     render();
   }
@@ -339,6 +346,11 @@ export function createStudio(campuses, onClose) {
   };
   el('reference').onclick = () => el('image').click();
   el('trace').onclick = () => {
+    if (ref?.hidden) {
+      ref.hidden = false;
+      el('trace').classList.add('on');
+      draw();
+    }
     if (ref) toggle('image-settings');
     else el('image').click();
   };
@@ -365,15 +377,35 @@ export function createStudio(campuses, onClose) {
       URL.revokeObjectURL(url);
       return;
     }
+    installImage(url);
+  };
+  function installImage(url, box) {
     removeImage();
-    ref = { url, opacity: 0.65, scale: 1, x: 0, y: 0, turns: 0, angle: 0 };
+    ref = { url, box, opacity: 0.65, scale: 1, x: 0, y: 0, turns: 0, angle: 0 };
     el('angle-label').value = '0°';
     for (const [id, v] of Object.entries({ opacity: 65, scale: 100, left: 0, top: 0, angle: 0 })) el(id).value = v;
     if (three) switchMode(false);
-    el('image-settings').hidden = false;
+    el('image-settings').hidden = !!box;
     el('trace').classList.add('on');
     draw();
-  };
+  }
+  function scan() {
+    if (drag) return;
+    closeMenus();
+    openScanner(buildings, p, level, plan, (building, floor, rooms, example, reference) => {
+      const draft = rooms && validatePlan({ ...blank(building, floor), example, rooms }, building, floor);
+      if (building !== p || level !== floor) {
+        if (!allowLeave()) return false;
+        load(building, floor);
+      }
+      if (draft) change(draft);
+      installImage(URL.createObjectURL(reference.blob), reference.box);
+      if (!draft) return true;
+      flash(rooms.length + '개 공간을 배치했습니다. 공간을 눌러 유형과 호수를 확인하세요.');
+      return true;
+    });
+  }
+  el('scan').onclick = el('recognize').onclick = scan;
   function updateReference() {
     Object.assign(ref, {
       angle: Number(el('angle').value),
@@ -455,7 +487,7 @@ export function createStudio(campuses, onClose) {
     // A pointer gesture is only a preview until release, including during a pinch or cancel.
     const draft = drag?.preview ? { rooms: plan.rooms.slice() } : plan;
     if (drag?.preview) draft.rooms[index] = drag.preview;
-    el('paper').innerHTML = blueprint(frame, draft, index, scale, invalid, ref);
+    el('paper').innerHTML = blueprint(frame, draft, index, scale, invalid, ref?.hidden ? null : ref);
   }
   function magnify(factor, x = area.clientWidth / 2, y = area.clientHeight / 2) {
     if (three) {
@@ -860,6 +892,7 @@ export function createStudio(campuses, onClose) {
     }
   };
   return {
+    scan,
     open(building, floor, roomIndex) {
       if (!building?.levels) building = buildings.find((b) => b.id === 'c3');
       if (!levels(building).includes(floor)) floor = initial(building);

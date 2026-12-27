@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { checkScans } from './check-scan.mjs';
 import { nonsan, daejeon, findFacility, rect, METRES, roadSurfaces } from '../src/campus.js';
 import { createRelief } from '../src/relief.js';
 import { addVegetation } from '../src/model.js';
@@ -344,6 +345,7 @@ for (const campus of [ns, daejeon()]) {
 }
 
 const buildings = [...ns.places, ...daejeon().places].filter((p) => p.levels);
+checkScans(buildings);
 const glocal = ns.places.filter((p) => p.levels);
 for (const p of glocal) {
   assert(inside(p.pos, p.outline), 'Label outside ' + p.name);
