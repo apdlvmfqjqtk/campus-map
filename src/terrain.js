@@ -276,7 +276,7 @@ export function terrain(campus, links, flat = false, spaces = parkingSpaces(camp
     }
     // Illustrative occupancy, kept separate from the number of marked stalls.
     const density = lot.density ?? (campus.key === 'ns' && center[1] < -75 ? 0.2 : 0.41);
-    if (rng() > density) continue;
+    if (rng() > density || (lot.charging && inside(lot.charging, outline))) continue;
     cars.push([...center, angle]);
     fill(rect(...center, 1, 2.1, angle), '#6f818c');
   }

@@ -1,5 +1,8 @@
 // Lucide icons. License in vendor/lucide-license.txt
 const paths = {
+  parking: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M10 17V7.5h3a3 3 0 0 1 0 6h-3"/>',
+  charging: '<path d="M14.5 2 4 14h7l-1.5 8L20 10h-7z" fill="currentColor" stroke-width="1.4"/>',
+  accessible: '<circle cx="9" cy="4" r="1.7"/><path d="m9 8 1 6h6l3 6 2-1M10 10h5M6 11a5.6 5.6 0 1 0 7.5 7"/>',
   'pencil-ruler':
     '<path d="M13 7 8.7 2.7a2.41 2.41 0 0 0-3.4 0L2.7 5.3a2.41 2.41 0 0 0 0 3.4L7 13" /><path d="m8 6 2-2" /><path d="m18 16 2-2" /><path d="m17 11 4.3 4.3c.94.94.94 2.46 0 3.4l-2.6 2.6c-.94.94-2.46.94-3.4 0L11 17" /><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /><path d="m15 5 4 4" />',
   pencil:

@@ -95,9 +95,56 @@ function saveButton(p) {
     '</button>'
   );
 }
+function pickParking(item) {
+  query.blur();
+  if (tab !== 'parking') switchTab('parking');
+  if (mobile.matches) expand(false);
+  view.focusParking(item);
+  for (const btn of content.querySelectorAll('[data-parking]'))
+    btn.setAttribute('aria-pressed', btn.dataset.parking === item.id);
+}
+function parkingRow(item) {
+  return `<div class="row parking-row ${item.kind}">
+    <button class="row-main" data-parking="${item.id}" aria-pressed="false">
+      <b>${icon(item.kind, 21)}</b>
+      <span><strong>${item.location}</strong><small>${item.name}</small></span>
+      ${icon('chevron-right', 16)}
+    </button>
+  </div>`;
+}
+function parkingPanel() {
+  content.innerHTML = `<section class="parking-panel">
+    <div class="parking-heading"><h2>주차 편의시설</h2>
+      <button id="parking-all">${icon('map', 15)}전체 보기</button>
+    </div>
+    ${view.parking.map((item) => `<div class="parking-card ${item.kind}">
+      ${parkingRow(item)}
+      <div class="parking-meta">${item.note}
+        <a href="${item.url}" target="_blank" rel="noopener noreferrer"
+          aria-label="${item.location} ${item.source} 새 창에서 열기">${item.source} ↗</a>
+      </div>
+    </div>`).join('')}
+    <p class="note">충전소는 등록된 대표 위치를 표시합니다. 장애인전용주차구역은 거리뷰에서 표지를 확인한 곳만 표시합니다.</p>
+    <p class="note">실시간 충전 상태와 빈자리는 제공하지 않습니다.</p>
+  </section>`;
+  $('#parking-all').onclick = () => {
+    if (mobile.matches) expand(false);
+    view.home();
+  };
+  view.showParking(view.parking, pickParking);
+}
 function list() {
   const q = normalize(query.value);
   matches.clear();
+  const parking = tab === 'list' && q && !category.value
+    ? view.parking.filter((item) => {
+        const terms = [item.name, item.location, item.note, '주차장', ...item.keywords].map(normalize);
+        const words = query.value.trim().replace('충천', '충전').replace('장애진', '장애인').split(/\s+/);
+        return words.every((word) => terms.some((t) => t.includes(normalize(word))));
+      })
+    : [];
+  const nearbyOnly = tab === 'list' && !q && !category.value;
+  view.showParking(nearbyOnly ? view.parking : parking, pickParking, nearbyOnly);
   const filtered = places().filter((p) => {
     if (tab === 'saved' && !saved.has(p.id)) return false;
     if (category.value && category.value !== p.type) return false;
@@ -123,7 +170,7 @@ function list() {
       : category.value
         ? categories[category.value][0]
         : '전체 장소';
-  subhead.querySelector('h2').innerHTML = heading + '<em>' + filtered.length + '</em>';
+  subhead.querySelector('h2').innerHTML = heading + '<em>' + (filtered.length + parking.length) + '</em>';
   $('label.filter span').textContent = category.value ? categories[category.value][0] : '전체 유형';
   $('label.filter').classList.toggle('active', !!category.value);
   const emptySaved = tab === 'saved' && !q && !category.value;
@@ -154,7 +201,7 @@ function list() {
           '</div>'
         );
       })
-      .join('') ||
+      .join('') + parking.map(parkingRow).join('') ||
     '<div class="empty">' +
       icon(emptySaved ? 'bookmark' : 'search-x', 32) +
       (emptySaved
@@ -393,9 +440,11 @@ function render() {
   $('#tabs')
     .querySelectorAll('button')
     .forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === tab));
-  subhead.hidden = !!selected || tab === 'route';
+  subhead.hidden = !!selected || tab === 'route' || tab === 'parking';
+  if (selected || tab === 'route') view.showParking([]);
   if (selected) detail(selected);
   else if (tab === 'route') planner();
+  else if (tab === 'parking') parkingPanel();
   else list();
   content.scrollTop = 0;
 }
@@ -404,7 +453,7 @@ function switchTab(name) {
     expand();
     return;
   }
-  const reset = !!selected || path || query.value || category.value;
+  const reset = !!selected || path || query.value || category.value || tab === 'parking' || name === 'parking';
   selected = null;
   tab = name;
   path = null;
@@ -414,8 +463,8 @@ function switchTab(name) {
   view.filter(null);
   view.showRoute(null);
   expand();
-  if (reset) view.home();
   render();
+  if (reset) view.home();
 }
 function select(p) {
   if (tab === 'route') {
@@ -456,6 +505,7 @@ function select(p) {
 function loadCampus(key) {
   campus = campuses[key];
   $('#walk-review').hidden = key !== 'ns';
+  $('[data-tab="parking"]').hidden = key !== 'ns';
   graph = network(campus);
   selected = path = currentFloor = null;
   tab = 'list';
@@ -486,6 +536,12 @@ function events() {
   );
   document.querySelectorAll('[data-tab]').forEach((btn) => (btn.onclick = () => switchTab(btn.dataset.tab)));
   content.onclick = (e) => {
+    const bay = e.target.closest('[data-parking]');
+    if (bay) {
+      const item = view.parking.find((p) => p.id === bay.dataset.parking);
+      pickParking(item);
+      return;
+    }
     const save = e.target.closest('[data-save]'),
       btn = e.target.closest('[data-place]');
     const floor = e.target.closest('[data-floor]');
@@ -520,16 +576,16 @@ function events() {
     }
   };
   const search = () => {
-    if (tab === 'route') {
+    if (tab === 'route' || tab === 'parking') {
       tab = 'list';
       path = null;
       view.showRoute(null);
     }
     selected = null;
     view.focus(null);
-    view.home();
     expand();
     render();
+    view.home();
   };
   query.onfocus = () => {
     if (mobile.matches) {
@@ -658,6 +714,7 @@ async function init() {
   events();
   setupWalkReview(campuses.ns);
   if (location.hash === '#indoor') indoors();
+  if (location.hash === '#parking') switchTab('parking');
   requestAnimationFrame(() => ($('#loading').hidden = true));
 }
 init().catch((err) => {

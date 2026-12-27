@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
+import { parkingFacilities } from './parking.js';
 import { distance, between } from './paths.js';
 import { createRelief } from './relief.js';
 import { terrain, randomSource } from './terrain.js';
@@ -474,7 +475,7 @@ function parkingPaint(parts, spaces) {
     }
     for (let i = 0; i < 4; i++) stripe(outline[i], outline[(i + 1) % 4]);
     if (designation !== 'accessible') continue;
-    // Face the driveway on the east side of Bongso.
+    // The row direction determines which way the wheelchair faces.
     const wheel = (a) => point(0.14 + 0.29 * Math.cos(a), -0.09 + 0.29 * Math.sin(a));
     for (let j = 0; j < 18; j++) stripe(wheel(j * 0.3), wheel((j + 1) * 0.3), 0.073);
     const rider = [[0.17,0.33], [0.12,-0.04], [-0.26,-0.04], [-0.42,-0.36], [-0.55,-0.28]];
@@ -563,6 +564,7 @@ export function build(campus, links, webgl) {
   const group = new T.Group(),
     grove = new T.Group();
   const { canvas, cars, trees, size, spaces } = terrain(campus, links, !webgl);
+  let parking = parkingFacilities(campus, spaces);
   const ground = new T.CanvasTexture(canvas);
   ground.colorSpace = T.SRGBColorSpace;
   ground.anisotropy = 4;
@@ -630,6 +632,7 @@ export function build(campus, links, webgl) {
   // Keep the new door approach clear of parked cars and trees.
   function refreshAccess(links) {
     const next = terrain(campus, links, !webgl);
+    parking = parkingFacilities(campus, next.spaces);
     ground.image = next.canvas;
     ground.needsUpdate = true;
     if (!webgl) return;
@@ -645,5 +648,5 @@ export function build(campus, links, webgl) {
     grove.clear();
     addVegetation(grove, next.trees, heightAt);
   }
-  return { group, grove, targets, refreshAccess, heightAt };
+  return { group, grove, targets, refreshAccess, heightAt, get parking() { return parking; } };
 }

@@ -5,7 +5,7 @@ import { addVegetation } from '../src/model.js';
 import { Group } from '../vendor/three.module.min.js';
 import { forecourts } from '../src/plantings.js';
 import { parkingSpaces } from '../src/terrain.js';
-import { parkingArea } from '../src/parking.js';
+import { parkingArea, parkingFacilities } from '../src/parking.js';
 import { surfaceLayout } from '../src/paving.js';
 import { network, inside, between, distance, closest, clearSegment, approach } from '../src/paths.js';
 import { snapEntry, validateEntries } from '../src/entrances.js';
@@ -97,9 +97,17 @@ console.log(sourceRoads.length, 'original segments,', walkIds.size, 'numbered wa
     assert(hasBay('의료공학관 안뜰', center), 'Missing engineering parking row');
   assert(hasBay('건양회관 북쪽', [28, 8.4]), 'Plaza parking must be south of the footpath');
   assert(!hasBay('생활관 중앙', [69.2, -89.2]), 'Keep Hyeonam steps clear');
-  const signed = spaces.find((s) => s.designation === 'accessible');
-  assert(signed && distance(signed.center, [50.23, -96.09]) < 0.1);
-  assert(distance(signed.outline[0], signed.outline[1]) > 1.5);
+  const facilities = parkingFacilities(ns, spaces);
+  const station = facilities.find((item) => item.id === 'ev');
+  assert(inside(station.point, ns.parking.find((lot) => lot.name === '정문 서쪽').outline));
+  assert.equal(facilities.filter((item) => item.kind === 'charging').length, 1);
+  for (const [id, point] of [['bongso', [50.23, -96.09]], ['medical', [79.37, 0.335]]]) {
+    const signed = spaces.find((s) => s.designation === 'accessible' && distance(s.center, point) < 0.1);
+    assert(signed && distance(signed.outline[0], signed.outline[1]) > 1.5);
+    assert.deepEqual(facilities.find((item) => item.id === id).point, signed.center);
+    assert(!parkingFacilities(ns, spaces.filter((s) => s !== signed)).some((item) => item.id === id));
+  }
+  assert.deepEqual(parkingFacilities(daejeon(), []), []);
   const aisles = roadSurfaces(ns).concat(links.map((points) => ({ points, width: 1.55 })));
   const blocks = ns.places.filter((p) => p.levels || p.type === 'sport');
   const { asphalt, areas, beds } = surfaceLayout(ns);

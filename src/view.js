@@ -65,7 +65,9 @@ export function createView(select, notify, openPlan, openEntry) {
     pointer = new T.Vector2();
   const markers = new Map(),
     pins = [],
+    parkingPins = [],
     endpoints = [];
+  let parkingTarget = null, parkingOverview = false;
   const cache = new Map();
   function layout() {
     width = map.clientWidth;
@@ -91,7 +93,10 @@ export function createView(select, notify, openPlan, openEntry) {
       canvas.width = width * devicePixelRatio;
       canvas.height = height * devicePixelRatio;
     }
-    if (currentHome) state.scale = homeScale;
+    if (currentHome) {
+      if (parkingOverview) home(0);
+      else state.scale = homeScale;
+    }
     schedule();
   }
   const project = ([x, z], h = model.heightAt(x, z)) => {
@@ -229,6 +234,23 @@ export function createView(select, notify, openPlan, openEntry) {
         occupied.push([x - 90, y - 60, x + 90, y + 7]);
       }
     }
+    for (const { item, el } of parkingPins) {
+      if (!parkingOverview && (!all || state.scale < Math.max(7, homeScale * 2))) {
+        el.hidden = true;
+        continue;
+      }
+      const [x, y] = project(item.point);
+      const half = small && item !== parkingTarget ? 20 : 62;
+      // Leave the ground marking visible below the pin, even at close range.
+      const gap = Math.min(60, 8 + state.scale * 1.32);
+      el.hidden = x < width - areaW + half || x > width - half || y < 40 + gap || y > areaH;
+      if (el.hidden) continue;
+      el.style.left = x + 'px';
+      el.style.top = y - gap + 'px';
+      el.style.setProperty('--gap-to-ground', gap + 'px');
+      el.style.setProperty('--ring', Math.min(26, Math.max(5, state.scale * 0.74)) + 'px');
+      occupied.push([x - half, y - gap - 38, x + half, y + 6]);
+    }
     for (const { entry, el } of pins) {
       const [x, y] = project(entry.point);
       const reach = chosen?.wallHeight / Math.tan(state.tilt);
@@ -352,6 +374,9 @@ export function createView(select, notify, openPlan, openEntry) {
     chosen = hovered = route = filter = null;
     markers.clear();
     pins.length = 0;
+    parkingPins.length = 0;
+    parkingTarget = null;
+    parkingOverview = false;
     endpoints.length = 0;
     labels.replaceChildren();
     svg.replaceChildren();
@@ -377,16 +402,22 @@ export function createView(select, notify, openPlan, openEntry) {
   function home(duration = 460) {
     setExterior(false);
     currentHome = true;
-    animate(
-      {
-        x: campus.focus[0],
-        z: campus.focus[1],
-        angle: flat ? 0 : campus.angle,
-        tilt: flat ? topDown : elevation,
-        scale: homeScale,
-      },
-      duration
-    );
+    parkingTarget = null;
+    for (const { el } of parkingPins) el.classList.remove('selected');
+    const angle = flat ? 0 : campus.angle, tilt = flat ? topDown : elevation;
+    let [x, z] = campus.focus, scale = homeScale;
+    if (parkingOverview) {
+      document.querySelectorAll('[data-parking]').forEach((btn) => btn.setAttribute('aria-pressed', 'false'));
+      // Fit the north and south parking pins between the map controls and
+      // bottom sheet, even when the mobile list is expanded.
+      const half = flat ? 96 : 68;
+      const top = 106, bottom = mobile.matches ? 12 : 66;
+      scale = Math.min(scale, Math.max(0.42, (areaH - top - bottom) / (2 * half)), (areaW - 76) / 232);
+      const shift = Math.max(0, top + half * scale - cy) / (scale * Math.sin(tilt));
+      x -= Math.sin(angle) * shift;
+      z -= Math.cos(angle) * shift;
+    }
+    animate({ x, z, angle, tilt, scale }, duration);
   }
   function zoom(factor, x = cx, y = cy) {
     currentHome = false;
@@ -533,6 +564,39 @@ export function createView(select, notify, openPlan, openEntry) {
       angle,
     });
   }
+  function showParking(items, onPick, nearbyOnly = false) {
+    for (const { el } of parkingPins) el.remove();
+    parkingPins.length = 0;
+    parkingTarget = null;
+    parkingOverview = items.length > 0 && !nearbyOnly;
+    for (const item of items) {
+      const el = document.createElement('button');
+      el.className = 'parking-pin ' + item.kind;
+      el.hidden = true;
+      el.title = item.location + ' · ' + item.name;
+      el.setAttribute('aria-label', el.title + ' 확대');
+      el.innerHTML = icon(item.kind, 18) + '<strong>' +
+        (item.kind === 'charging' ? '전기차 충전소' : '장애인 주차') + '</strong>';
+      el.onclick = () => onPick(item);
+      labels.append(el);
+      parkingPins.push({ item, el });
+    }
+    schedule();
+  }
+  function focusParking(item) {
+    currentHome = false;
+    parkingTarget = item;
+    for (const pin of parkingPins) pin.el.classList.toggle('selected', pin.item === item);
+    const [x, z] = item.point;
+    const tilt = flat ? topDown : 1.13;
+    animate({
+      x, z: z - model.heightAt(x, z) / Math.tan(tilt),
+      tilt, angle: 0,
+      scale: item.kind === 'charging'
+        ? Math.min(20, areaW / 34, areaH / 26)
+        : Math.min(30, areaW / 23, areaH / 18),
+    });
+  }
   function fitRoute() {
     layout();
     currentHome = false;
@@ -607,6 +671,7 @@ export function createView(select, notify, openPlan, openEntry) {
     layout();
     if (wasExterior) focus(chosen);
     else if (currentHome) home();
+    else if (parkingTarget) focusParking(parkingTarget);
     else animate({ tilt: flat ? topDown : elevation, angle: flat ? 0 : campus.angle });
   }
   function hit(x, y) {
@@ -726,6 +791,9 @@ export function createView(select, notify, openPlan, openEntry) {
     },
     layout,
     home,
+    get parking() { return model.parking; },
+    showParking,
+    focusParking,
     focus,
     toggleExterior,
     get exterior() {

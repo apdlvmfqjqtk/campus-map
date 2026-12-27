@@ -10,6 +10,39 @@ export function parkingArea(outline, metres) {
   return Math.round(area / step) * step;
 }
 
+// Only mark bays that survived the access/aisle checks. A station, unlike a
+// painted wheelchair symbol, has no verified per-bay coordinates.
+export function parkingFacilities(campus, spaces) {
+  const facilities = [];
+  for (const lot of campus.parking) {
+    if (lot.charging) facilities.push({
+      id: 'ev',
+      kind: 'charging',
+      name: '전기차 충전소',
+      location: lot.name + ' 주차장',
+      note: '급속 2기 · 완속 14기',
+      point: lot.charging,
+      source: '충전소 등록 정보',
+      url: 'https://mobistation.co.kr/evStation/detail/HM001771',
+      keywords: ['ev충전소', '충전기', '전기자동차', '전기차충전구역', '급속충전', '완속충전'],
+    });
+  }
+  for (const { lot, center, designation } of spaces) {
+    if (designation !== 'accessible' || !lot.accessible) continue;
+    const { id, location, note, pano } = lot.accessible;
+    facilities.push({
+      id,
+      kind: 'accessible',
+      name: '장애인전용주차구역',
+      location, note, point: center,
+      source: '거리뷰 · 2025. 9.',
+      url: 'https://map.naver.com/p?c=15.73,0,0,0,adh&p=' + pano + ',Float',
+      keywords: ['장애인주차장', '장애인전용주차장', '장애인주차구역', '휠체어', '교통약자'],
+    });
+  }
+  return facilities;
+}
+
 // Approximate Glocal lot boundaries in scene coordinates, including paved aisles.
 // Rows run between the two ends of each bank of parking spaces (x1, z1, x2, z2).
 export const glocalParking = [
@@ -93,6 +126,9 @@ export const glocalParking = [
   },
   {
     name: '정문 서쪽',
+    // HM001771 (36.1809711, 127.1105998) projected into the same frame
+    // as the campus. The registry supplies one point for the whole station.
+    charging: [-9.49, 84.09],
     outline: [
       [-22.83, 83.05], [7.52, 82.31], [10.48, 87.68], [7.52, 95.82],
       [3.45, 95.82], [0.67, 98.41], [-7.66, 98.78], [-9.51, 95.82],
@@ -150,6 +186,10 @@ export const glocalParking = [
   },
   {
     name: '의료공학관 안뜰',
+    accessible: {
+      id: 'medical', location: '의료공학관 안뜰', note: '북쪽 출입구 경사로 옆',
+      pano: 'oXGUQVIbV3Lf0aAoU0Jv2Q,50,14,80',
+    },
     density: 0.77,
     outline: [
       [74.15, -0.86], [98.92, -2.52], [100.98, 12.16], [83.96, 13.46],
@@ -157,7 +197,10 @@ export const glocalParking = [
     ],
     // North edge faces the double island. Keep the north door and east turn clear.
     rows: [
-      [75, 0.58, 80.2, 0.29], [84, 0.07, 96.47, -0.67],
+      [75, 0.58, 78.54, 0.38],
+      // The wide bay west of the ramp opens south into the aisle.
+      [80.2, 0.29, 78.54, 0.38, 'accessible'],
+      [84, 0.07, 96.47, -0.67],
       [80.44, 6.06, 95.99, 5.32], [80.44, 8.56, 95.99, 7.82],
     ],
   },
@@ -225,6 +268,10 @@ export const glocalParking = [
   },
   {
     name: '생활관 중앙',
+    accessible: {
+      id: 'bongso', location: '봉소학사 동쪽', note: '생활관 중앙 주차장 북쪽 끝',
+      pano: '-uzDVr1Wa1IuK3QCxQLlQw,-123.67,12.76,80',
+    },
     density: 0.61,
     outline: [
       [44.8, -97.3], [48.8, -97.3], [49.4, -99.5], [57.5, -99.5],
