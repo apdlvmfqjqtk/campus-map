@@ -10,41 +10,69 @@ export function parkingArea(outline, metres) {
   return Math.round(area / step) * step;
 }
 
-// Only mark bays that survived the access/aisle checks. A station, unlike a
-// painted wheelchair symbol, has no verified per-bay coordinates.
+// One marker per signed location, including adjacent spaces. Each image
+// reference points at the visible pavement symbol or parking sign.
+const accessibleAreas = {
+  hall: ['건양회관 남쪽', '현관 서쪽 파란 통로 옆', 'i80Rd9tLzR88HPOHokC2AQ,-51.73,-22.54,80'],
+  science: ['자연학관 남쪽', 'PRIME관 입구 앞', 'uRJKzjquHA-Pg5HxC6GjFA,-21.76,-13.53,80'],
+  business: ['경상학관 남서쪽', '게시판 옆 주차열 끝', 'gfcJHklNOWu9f6nYbbohPQ,37.72,-12.82,80'],
+  humanities: ['인문학관 안뜰', '경사로 옆 주차열 끝', '2BRhQFjQpchZ9ybX1rua0w,-80.03,-6.02,80'],
+  medical: ['의료공학관 안뜰', '북쪽 출입구 경사로 옆', 'oXGUQVIbV3Lf0aAoU0Jv2Q,50,14,80'],
+  bongso: ['봉소학사 동쪽', '생활관 중앙 주차장 북쪽 끝', '-uzDVr1Wa1IuK3QCxQLlQw,-123.67,12.76,80'],
+  rotc: ['학군단 앞', '현관 동쪽 통로 옆', 'HGMhN14d2AG57T8kswawZA,-11.39,-26.23,80'],
+};
+
+const street = (pano) => 'https://map.naver.com/p?c=15.73,0,0,0,adh&p=' + pano + ',Float';
+const parkingTypes = {
+  charging: {
+    name: '전기차 충전소',
+    keywords: ['ev충전소', '충전기', '전기자동차', '전기차충전구역', '급속충전', '완속충전'],
+  },
+  accessible: {
+    name: '장애인전용주차구역',
+    keywords: ['장애인주차장', '장애인전용주차장', '장애인주차구역', '휠체어', '교통약자'],
+  },
+};
+
 export function parkingFacilities(campus, spaces) {
   const facilities = [];
   for (const lot of campus.parking) {
     if (lot.charging) facilities.push({
-      id: 'ev',
-      kind: 'charging',
-      name: '전기차 충전소',
+      id: 'ev', kind: 'charging', ...parkingTypes.charging,
       location: lot.name + ' 주차장',
       note: '급속 2기 · 완속 14기',
       point: lot.charging,
       source: '충전소 등록 정보',
       url: 'https://mobistation.co.kr/evStation/detail/HM001771',
-      keywords: ['ev충전소', '충전기', '전기자동차', '전기차충전구역', '급속충전', '완속충전'],
+      street: street('jTJFHIRDG4X_XMiCtOSHJQ,-11.94,-20.39,80'),
     });
   }
-  for (const { lot, center, designation } of spaces) {
-    if (designation !== 'accessible' || !lot.accessible) continue;
-    const { id, location, note, pano } = lot.accessible;
+  for (const [id, [location, note, pano]] of Object.entries(accessibleAreas)) {
+    const bays = spaces.filter((s) => s.group === id);
+    if (!bays.length) continue;
+    const point = [0, 1].map((i) => (bays[0].center[i] + bays.at(-1).center[i]) / 2);
     facilities.push({
-      id,
-      kind: 'accessible',
-      name: '장애인전용주차구역',
-      location, note, point: center,
-      source: '거리뷰 · 2025. 9.',
-      url: 'https://map.naver.com/p?c=15.73,0,0,0,adh&p=' + pano + ',Float',
-      keywords: ['장애인주차장', '장애인전용주차장', '장애인주차구역', '휠체어', '교통약자'],
+      id, kind: 'accessible', ...parkingTypes.accessible, location, note, point,
+      count: bays.length, source: '거리뷰 · 2025. 9.', url: street(pano),
+    });
+  }
+  const numbering = new Map();
+  for (const bay of spaces) {
+    const n = 1 + (numbering.get(bay.lot) || 0);
+    numbering.set(bay.lot, n);
+    if (!bay.manual) continue;
+    const kind = bay.designation;
+    facilities.push({
+      id: bay.key, kind, ...parkingTypes[kind], location: bay.lot.name + ' · ' + n + '번 칸',
+      point: bay.center, note: '직접 표시 · 이 브라우저', manual: true,
     });
   }
   return facilities;
 }
 
 // Approximate Glocal lot boundaries in scene coordinates, including paved aisles.
-// Rows run between the two ends of each bank of parking spaces (x1, z1, x2, z2).
+// Row endpoints, then optional marking, bay count and source group.
+// Signed bays face outwards from the positive local z edge of each row.
 export const glocalParking = [
   {
     name: '대운동장 남쪽',
@@ -98,7 +126,8 @@ export const glocalParking = [
       [-65.59, 51.22, -52.45, 50.85],
       [-47.63, 35.67, -23.39, 35.21],
       [-46.71, 41.22, -24.13, 40.3],
-      [-53, 34.93, -52.63, 41.78],
+      [-53, 34.93, -52.82, 38.25, 'accessible', 2, 'science'],
+      [-52.82, 38.25, -52.63, 41.78],
     ],
   },
   {
@@ -111,9 +140,15 @@ export const glocalParking = [
   {
     name: '경상학관 서쪽',
     outline: [
-      [-48.74, 57.69], [-37.45, 58.06], [-37.45, 61.77], [-48.56, 61.77],
+      [-54.22, 53.5], [-50.75, 53.5], [-50.6, 57.65], [-37.45, 58.06],
+      [-37.45, 61.77], [-54.1, 61.77],
     ],
-    rows: [[-47.45, 59.91, -38.38, 59.91]],
+    rows: [
+      [-47.45, 59.91, -40.04, 59.91],
+      [-38.38, 59.91, -40.04, 59.91, 'accessible', 1, 'business'],
+      [-52.9, 53.76, -52.7, 59.54],
+      [-52.7, 59.54, -52.64, 61.2, 'accessible', 1, 'humanities'],
+    ],
   },
   {
     name: '경상학관 남쪽',
@@ -135,7 +170,10 @@ export const glocalParking = [
       [-19.13, 94.34], [-22.83, 92.3],
     ],
     rows: [
-      [-18.76, 84.35, 6.41, 83.61],
+      // A shared fast charger between the western pair, then the slow bank.
+      [-15.81, 84.26, -17.28, 84.31, 'fast', 1],
+      [-12.92, 84.18, -14.39, 84.22, 'fast', 1],
+      [4.79, 83.66, -12.92, 84.18, 'charging', 14],
       [-14.69, 93.97, -10.43, 94.15],
       [-7.66, 91.19, 5.48, 90.82],
       [-7.29, 93.78, 3.82, 93.41],
@@ -179,17 +217,14 @@ export const glocalParking = [
       [39.91, 49], [35.65, 49.18], [33.8, 46.4], [16.6, 46.77],
     ],
     rows: [
-      [18.81, 39.37, 33.25, 38.82],
+      [18.81, 39.37, 24.63, 39.15],
+      [29.67, 38.96, 24.63, 39.15, 'accessible', 3, 'hall'],
       [18.99, 45.11, 33.43, 44.74],
       [41.76, 44.55, 55.09, 44],
     ],
   },
   {
     name: '의료공학관 안뜰',
-    accessible: {
-      id: 'medical', location: '의료공학관 안뜰', note: '북쪽 출입구 경사로 옆',
-      pano: 'oXGUQVIbV3Lf0aAoU0Jv2Q,50,14,80',
-    },
     density: 0.77,
     outline: [
       [74.15, -0.86], [98.92, -2.52], [100.98, 12.16], [83.96, 13.46],
@@ -199,7 +234,7 @@ export const glocalParking = [
     rows: [
       [75, 0.58, 78.54, 0.38],
       // The wide bay west of the ramp opens south into the aisle.
-      [80.2, 0.29, 78.54, 0.38, 'accessible'],
+      [80.2, 0.29, 78.54, 0.38, 'accessible', 1, 'medical'],
       [84, 0.07, 96.47, -0.67],
       [80.44, 6.06, 95.99, 5.32], [80.44, 8.56, 95.99, 7.82],
     ],
@@ -268,10 +303,6 @@ export const glocalParking = [
   },
   {
     name: '생활관 중앙',
-    accessible: {
-      id: 'bongso', location: '봉소학사 동쪽', note: '생활관 중앙 주차장 북쪽 끝',
-      pano: '-uzDVr1Wa1IuK3QCxQLlQw,-123.67,12.76,80',
-    },
     density: 0.61,
     outline: [
       [44.8, -97.3], [48.8, -97.3], [49.4, -99.5], [57.5, -99.5],
@@ -282,7 +313,7 @@ export const glocalParking = [
     rows: [
       [45.05, -95.27, 48.68, -95.27],
       // The signed, wider end bay at Bongso faces the open residence court.
-      [50.22, -96.92, 50.24, -95.26, 'accessible'],
+      [50.22, -96.92, 50.24, -95.26, 'accessible', 1, 'bongso'],
       [50.24, -95.26, 50.36, -85.55],
       [60, -97.12, 64.4, -97.12],
       [65.04, -87.12, 67.8, -87.22],
@@ -313,11 +344,14 @@ export const glocalParking = [
   {
     name: '학군단 앞',
     outline: [
-      [-90.57, -62.98], [-86.5, -65.01], [-81.69, -64.27], [-85.57, -46.51],
+      [-93.68, -65.65], [-90.21, -64.94], [-86.5, -65.01], [-81.69, -64.27], [-85.57, -46.51],
       [-91.31, -46.51], [-92.05, -55.02], [-97.6, -57.24], [-97.6, -59.65],
-      [-91.5, -59.46],
+      [-94.6, -59.46],
     ],
-    rows: [[-83.72, -63.35, -86.69, -49.65]],
+    rows: [
+      [-83.72, -63.35, -86.69, -49.65],
+      [-91.36, -63.51, -92.99, -63.87, 'accessible', 1, 'rotc'],
+    ],
   },
   {
     name: '명곡정보관 서쪽',

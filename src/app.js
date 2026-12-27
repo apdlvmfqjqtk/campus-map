@@ -8,6 +8,7 @@ import { createStudio } from './studio.js';
 import { escapeText } from './blueprint.js';
 import { loadEntries, entryText, createEntryEditor } from './entrances.js';
 import { setupWalkReview } from './walk-review.js';
+import { editParking } from './parking-editor.js';
 
 const $ = (s) => document.querySelector(s);
 const assets = JSON.parse($('#assets')?.textContent || '{}');
@@ -107,26 +108,42 @@ function parkingRow(item) {
   return `<div class="row parking-row ${item.kind}">
     <button class="row-main" data-parking="${item.id}" aria-pressed="false">
       <b>${icon(item.kind, 21)}</b>
-      <span><strong>${item.location}</strong><small>${item.name}</small></span>
+      <span><strong>${item.location}</strong><small>${item.name}${item.count ? ' · ' + item.count + '면' : item.manual ? ' · 직접 표시' : ''}</small></span>
       ${icon('chevron-right', 16)}
     </button>
   </div>`;
 }
 function parkingPanel() {
+  const confirmed = view.parking.filter((item) => item.count);
   content.innerHTML = `<section class="parking-panel">
     <div class="parking-heading"><h2>주차 편의시설</h2>
       <button id="parking-all">${icon('map', 15)}전체 보기</button>
     </div>
+    <button class="secondary" id="edit-parking">${icon('pencil-ruler', 16)}주차면 직접 표시</button>
+    <p class="note">거리뷰로 확인한 장애인전용주차구역 ${confirmed.length}곳 · ${confirmed.reduce((sum, item) => sum + item.count, 0)}면</p>
     ${view.parking.map((item) => `<div class="parking-card ${item.kind}">
       ${parkingRow(item)}
       <div class="parking-meta">${item.note}
-        <a href="${item.url}" target="_blank" rel="noopener noreferrer"
-          aria-label="${item.location} ${item.source} 새 창에서 열기">${item.source} ↗</a>
+        ${item.street ? `<a href="${item.street}" target="_blank" rel="noopener noreferrer">거리뷰 ↗</a>` : ''}
+        ${item.manual ? `<button data-edit-bay="${item.id}">수정</button>` :
+          `<a href="${item.url}" target="_blank" rel="noopener noreferrer"
+          aria-label="${item.location} ${item.source} 새 창에서 열기">${item.source} ↗</a>`}
       </div>
     </div>`).join('')}
-    <p class="note">충전소는 등록된 대표 위치를 표시합니다. 장애인전용주차구역은 거리뷰에서 표지를 확인한 곳만 표시합니다.</p>
+    <p class="note">충전소 핀은 등록된 대표 위치입니다. 주차면 배치는 2025년 9월 거리뷰를 토대로 추정했습니다. 실제 위치와 수량은 다를 수 있습니다.</p>
     <p class="note">실시간 충전 상태와 빈자리는 제공하지 않습니다.</p>
   </section>`;
+  function edit(key) {
+    editParking(campus, view.bays, (marks) => {
+      campus.parkingMarks = marks;
+      storage.write('parking-marks-ns', marks);
+      view.refreshAccess(graph);
+      parkingPanel();
+      view.home();
+    }, key);
+  }
+  $('#edit-parking').onclick = () => edit();
+  for (const btn of content.querySelectorAll('[data-edit-bay]')) btn.onclick = () => edit(btn.dataset.editBay);
   $('#parking-all').onclick = () => {
     if (mobile.matches) expand(false);
     view.home();
@@ -678,6 +695,7 @@ async function init() {
     fetch(file('roads.json')).then((r) => r.json()),
   ]);
   campuses = { ns: nonsan(model, roads), dj: daejeon() };
+  campuses.ns.parkingMarks = storage.read('parking-marks-ns', {});
   Object.values(campuses).forEach(loadEntries);
   editEntries = createEntryEditor((p, next) => {
     graph = next;

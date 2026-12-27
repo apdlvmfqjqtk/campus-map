@@ -493,7 +493,9 @@ main {
   height: 18px;
 }
 #labels button.parking-pin:after {
-  height: var(--gap-to-ground);
+  height: var(--stem);
+  transform-origin: top center;
+  transform: rotate(var(--bend));
   width: 2px;
   background: var(--parking-color);
   border: none;
@@ -505,7 +507,7 @@ main {
 #labels button.parking-pin:before {
   content: '';
   position: absolute;
-  left: 50%;
+  left: calc(50% + var(--offset));
   top: calc(100% + var(--gap-to-ground));
   transform: translate(-50%, -50%);
   width: 8px;
@@ -516,25 +518,33 @@ main {
   box-shadow: 0 0 0 6px color-mix(in srgb, var(--parking-color) 30%, transparent);
   pointer-events: none;
 }
-#labels button.parking-pin.accessible.selected:before {
+#labels button.parking-pin.accessible.selected:not(.multiple):before {
   width: calc(var(--ring) * 2);
   height: calc(var(--ring) * 2);
   background: transparent;
   border-color: var(--parking-color);
 }
-#labels button.parking-pin.accessible.selected:after {
+#labels button.parking-pin.accessible.selected:not(.multiple):after {
   height: calc(var(--gap-to-ground) - var(--ring));
 }
-#labels button.parking-pin.charging.selected strong:after {
+#labels button.parking-pin.multiple.selected:before {
+  display: none;
+}
+#labels button.parking-pin.multiple.selected:after {
+  height: 10px;
+}
+#labels button.parking-pin.charging.selected:not(.manual) strong:after {
   content: ' · 대표 위치';
 }
-@media (max-width: 760px) {
-  #labels button.parking-pin:not(.selected) {
-    padding: 7px;
-  }
-  .parking-pin:not(.selected) strong {
-    display: none;
-  }
+#labels button.parking-pin.compact {
+  padding: 6px;
+}
+.parking-pin.compact strong {
+  display: none;
+}
+#labels button.parking-pin.manual {
+  outline: 2px dashed var(--bg);
+  outline-offset: 2px;
 }
 .parking-panel {
   padding: 18px 16px;
@@ -598,6 +608,80 @@ main {
 }
 .parking-panel .note {
   font-size: 13px;
+}
+#edit-parking {
+  margin-top: 10px;
+  width: 100%;
+  height: 38px;
+}
+.parking-meta button {
+  color: var(--accent);
+  min-height: 30px;
+}
+#bay-editor {
+  width: min(740px, 95vw);
+  padding: 20px;
+}
+#bay-lot {
+  margin-top: 14px;
+  padding: 9px;
+  width: 100%;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.bay-tools, .bay-key {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.bay-tools [data-kind] {
+  flex: 1;
+  border-radius: 8px;
+  padding: 10px 0;
+  font-size: 14px;
+  background: var(--soft);
+}
+.bay-tools [aria-pressed=true] {
+  color: white;
+  background: #235dc1;
+}
+.bay-tools [data-kind=charging][aria-pressed=true] {
+  background: #007f57;
+}
+.bay-key {
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  margin: 6px 0;
+}
+.bay-key button, #bay-status {
+  color: var(--accent);
+  font-weight: 650;
+  min-height: 24px;
+}
+#bay-plan {
+  overflow: auto;
+  max-height: 39dvh;
+  background: var(--soft);
+  border-radius: 10px;
+}
+#bay-plan svg {
+  display: block;
+  letter-spacing: normal;
+  font-variant-numeric: tabular-nums;
+  text-rendering: geometricPrecision;
+  width: 100%;
+  min-height: 135px;
+  max-height: 39dvh;
+  margin: auto;
+}
+#bay-plan g {
+  cursor: pointer;
+}
+#bay-plan g:is(:focus-visible, :hover) polygon {
+  stroke: #ffb632;
+  stroke-width: 0.16;
 }
 @media (max-width: 760px) {
   .parking-panel {

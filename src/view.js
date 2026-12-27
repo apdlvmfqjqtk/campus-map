@@ -234,22 +234,42 @@ export function createView(select, notify, openPlan, openEntry) {
         occupied.push([x - 90, y - 60, x + 90, y + 7]);
       }
     }
-    for (const { item, el } of parkingPins) {
+    const priorityPins = parkingTarget
+      ? parkingPins.slice().sort((a,b) => Number(b.item === parkingTarget) - Number(a.item === parkingTarget))
+      : parkingPins;
+    for (const { item, el } of priorityPins) {
       if (!parkingOverview && (!all || state.scale < Math.max(7, homeScale * 2))) {
         el.hidden = true;
         continue;
       }
       const [x, y] = project(item.point);
-      const half = small && item !== parkingTarget ? 20 : 62;
+      const compact = item !== parkingTarget && (small || state.scale < 6 || item.manual);
+      const half = compact ? 19 : item.kind === 'charging' ? 92 : 55;
+      el.classList.toggle('compact', compact);
       // Leave the ground marking visible below the pin, even at close range.
-      const gap = Math.min(60, 8 + state.scale * 1.32);
+      const many = item === parkingTarget && item.count > 1;
+      let gap = Math.min(many ? 95 : 60, 8 + state.scale * (many ? 2.1 : 1.32));
       el.hidden = x < width - areaW + half || x > width - half || y < 40 + gap || y > areaH;
       if (el.hidden) continue;
-      el.style.left = x + 'px';
+      // Fan out neighbouring markers without changing their ground positions.
+      let shift;
+      for (let row = 0; row < 3 && y - gap > 40; row++) {
+        shift = [0, -20, 20, -40, 40, -60, 60].find((dx) =>
+          x + dx >= width - areaW + half && x + dx <= width - half &&
+          !occupied.some(([l,t,r,b]) => x + dx + half > l && x + dx - half < r &&
+            y - gap > t && y - gap - 36 < b));
+        if (shift !== undefined) break;
+        gap += 39;
+      }
+      if (shift === undefined) { el.hidden = true; continue; }
+      el.style.left = x + shift + 'px';
       el.style.top = y - gap + 'px';
+      el.style.setProperty('--stem', Math.hypot(shift, gap) + 'px');
+      el.style.setProperty('--bend', Math.atan2(shift, gap) + 'rad');
+      el.style.setProperty('--offset', -shift + 'px');
       el.style.setProperty('--gap-to-ground', gap + 'px');
       el.style.setProperty('--ring', Math.min(26, Math.max(5, state.scale * 0.74)) + 'px');
-      occupied.push([x - half, y - gap - 38, x + half, y + 6]);
+      occupied.push([x + shift - half, y - gap - 37, x + shift + half, y - gap + 1]);
     }
     for (const { entry, el } of pins) {
       const [x, y] = project(entry.point);
@@ -571,12 +591,14 @@ export function createView(select, notify, openPlan, openEntry) {
     parkingOverview = items.length > 0 && !nearbyOnly;
     for (const item of items) {
       const el = document.createElement('button');
-      el.className = 'parking-pin ' + item.kind;
+      el.className = 'parking-pin ' + item.kind + (item.count > 1 ? ' multiple' : '');
       el.hidden = true;
-      el.title = item.location + ' · ' + item.name;
+      el.title = item.location + ' · ' + item.name + (item.count ? ' ' + item.count + '면' : '');
       el.setAttribute('aria-label', el.title + ' 확대');
-      el.innerHTML = icon(item.kind, 18) + '<strong>' +
-        (item.kind === 'charging' ? '전기차 충전소' : '장애인 주차') + '</strong>';
+      const label = item.kind === 'charging' ? '전기차 충전소' : '장애인 주차';
+      el.innerHTML = icon(item.kind, 18) + '<strong>' + label +
+        (item.manual ? ' · 직접 표시' : item.count > 1 ? ' ' + item.count + '면' : '') + '</strong>';
+      if (item.manual) el.classList.add('manual');
       el.onclick = () => onPick(item);
       labels.append(el);
       parkingPins.push({ item, el });
@@ -592,8 +614,8 @@ export function createView(select, notify, openPlan, openEntry) {
     animate({
       x, z: z - model.heightAt(x, z) / Math.tan(tilt),
       tilt, angle: 0,
-      scale: item.kind === 'charging'
-        ? Math.min(20, areaW / 34, areaH / 26)
+      scale: item.id === 'ev'
+        ? Math.min(22, areaW / 38, areaH / 25)
         : Math.min(30, areaW / 23, areaH / 18),
     });
   }
@@ -792,6 +814,7 @@ export function createView(select, notify, openPlan, openEntry) {
     layout,
     home,
     get parking() { return model.parking; },
+    get bays() { return model.bays; },
     showParking,
     focusParking,
     focus,

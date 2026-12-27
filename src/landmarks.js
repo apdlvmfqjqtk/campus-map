@@ -678,10 +678,6 @@ export function landmark(p, parts, h) {
       gable(frame(parts, 29.73, -91.98, Math.PI / 2 - 0.016), 0, h + 0.34, 0, 7.7, 11.05, 1.18, '#904a41');
       const f = frame(parts, 37, -85.26, -0.012);
       // Narrow stair lights on the two end walls. Their UVs are centred on one bay.
-      const parking = frame(parts, 48.97, -96.12, -2.15);
-      parking.post('#747673', 0, 0.54, 0, 0.025, 1.1);
-      parking.box('#414475', 0, 1.06, 0, 0.57, 0.37, 0.042);
-      parking.sign('P', 0, 1.06, 0.034, 0.3, 0.29, ivory);
       const east = frame(parts, 48.25, -89.28, -Math.PI / 2 - 0.016);
       east.box('#884d43', 0, h * 0.5, 0.07, 7.69, h, 0.19);
       for (let j = 0; j < p.levels; j++) {

@@ -101,6 +101,22 @@ console.log(sourceRoads.length, 'original segments,', walkIds.size, 'numbered wa
   const station = facilities.find((item) => item.id === 'ev');
   assert(inside(station.point, ns.parking.find((lot) => lot.name === '정문 서쪽').outline));
   assert.equal(facilities.filter((item) => item.kind === 'charging').length, 1);
+  assert.equal(spaces.filter((s) => s.designation === 'fast').length, 2);
+  assert.equal(spaces.filter((s) => s.designation === 'charging').length, 14);
+  assert.equal(new Set(spaces.map((s) => s.key)).size, spaces.length);
+  const signedBays = spaces.filter((s) => s.designation === 'accessible');
+  assert.equal(signedBays.length, 10);
+  assert.deepEqual(Object.fromEntries(facilities.filter((f) => f.count).map((f) => [f.id, f.count])),
+    { hall: 3, science: 2, business: 1, humanities: 1, medical: 1, bongso: 1, rotc: 1 });
+  const [a, b, c] = spaces.filter((s) => !s.designation);
+  const custom = { ...ns, parkingMarks: {
+    [a.key]: 'accessible', [b.key]: 'charging', [c.key]: 'invalid', [signedBays[0].key]: 'charging',
+  } };
+  const changed = parkingSpaces(custom, links);
+  assert.deepEqual(changed.filter((s) => s.manual).map((s) => s.key), [a.key, b.key]);
+  assert.equal(parkingFacilities(custom, changed).filter((f) => f.manual).length, 2);
+  assert.equal(changed.find((s) => s.key === signedBays[0].key).designation, 'accessible');
+  assert(!parkingSpaces(custom, [...links, [a.center,b.center]]).some((s) => s.manual));
   for (const [id, point] of [['bongso', [50.23, -96.09]], ['medical', [79.37, 0.335]]]) {
     const signed = spaces.find((s) => s.designation === 'accessible' && distance(s.center, point) < 0.1);
     assert(signed && distance(signed.outline[0], signed.outline[1]) > 1.5);

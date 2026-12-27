@@ -457,7 +457,16 @@ export function addVegetation(group, trees, heightAt) {
 // Bake narrow strips into the vehicle mesh so the two refresh together.
 function parkingPaint(parts, spaces) {
   const ink = '#f2f1e8';
-  for (const { outline, center, angle, designation } of spaces) {
+  const fast = spaces.filter((s) => s.designation === 'fast');
+  if (fast.length === 2) {
+    const [x, z] = between(fast[0].center, fast[1].center, 0.5);
+    parts.box('#43515a', x, 0.58, z - 0.84, 0.82, 1.18, 0.69);
+    parts.box('#ef8643', x, 0.59, z - 0.49, 0.78, 1.14, 0.04);
+    parts.box('#35424c', x, 0.57, z - 0.46, 0.68, 1.08, 0.04);
+    parts.box(ink, x, 0.53, z - 0.43, 0.37, 0.76, 0.04);
+    parts.box('#35424c', x, 0.74, z - 0.40, 0.23, 0.17, 0.035);
+  }
+  for (const { outline, center, angle, designation, manual, group } of spaces) {
     const c = Math.cos(angle), s = Math.sin(angle);
     const point = (u, v) => [center[0] + u * c - v * s, center[1] + u * s + v * c];
     function stripe([x, z], [u, v], width = 0.058) {
@@ -474,7 +483,43 @@ function parkingPaint(parts, spaces) {
       parts.face(ink, a, b, d, b, e, d);
     }
     for (let i = 0; i < 4; i++) stripe(outline[i], outline[(i + 1) % 4]);
+    if (designation === 'fast' || designation === 'charging') {
+      const bolt = [[-0.16,0.45],[0.22,-0.02],[-0.2,-0.02],[0.16,-0.45]];
+      for (let i = 1; i < bolt.length; i++) stripe(point(...bolt[i-1]), point(...bolt[i]), 0.106);
+      if (designation === 'charging' && !manual) {
+        const [x,z] = point(0, 1.02);
+        parts.box('#52616d', x, 0.34, z, 0.093, 0.72, 0.092, angle);
+        parts.box('#30404b', x, 0.67, z, 0.28, 0.34, 0.195, angle);
+        parts.box('#ed9258', x, 0.83, z, 0.29, 0.053, 0.21, angle);
+        const screen = point(0, 0.915);
+        parts.box('#c3dfde', screen[0], 0.68, screen[1], 0.13, 0.094, 0.022, angle);
+      }
+      continue;
+    }
     if (designation !== 'accessible') continue;
+    if (group === 'hall') {
+      for (let j = 0; j < 5; j++) {
+        const v = -1.05 + j * 0.45;
+        const [x,z] = point(0.66, v + 0.1);
+        parts.box('#407eb8', x, -0.024, z, 0.31, 0.016, 0.205, angle - 0.35);
+      }
+    }
+    if (!manual) {
+      const [x,z] = point(0,1.13);
+      parts.box('#727983', x, 0.52, z, 0.036, 1.06, 0.036, angle);
+      parts.box('#304b8f', x, 0.98, z, 0.47, 0.38, 0.035, angle);
+      const panel = (u, h) => {
+        const [px,pz] = point(u,1.108);
+        return [px,h,pz];
+      };
+      const arc = (a, r) => panel(0.035 + r * Math.cos(a), 0.93 + r * Math.sin(a));
+      for (let j = 0; j < 10; j++) {
+        const a = j * 0.58, b = a + 0.58;
+        parts.face(ink, arc(a,0.09), arc(a,0.063), arc(b,0.09), arc(a,0.063), arc(b,0.063), arc(b,0.09));
+      }
+      for (const [u,h,w,d] of [[0.04,1.106,0.05,0.05],[0.04,1.02,0.025,0.105],[-0.028,0.968,0.16,0.026],[-0.098,0.935,0.026,0.08]])
+        parts.box(ink, ...panel(u,h), w,d,0.012,angle);
+    }
     // The row direction determines which way the wheelchair faces.
     const wheel = (a) => point(0.14 + 0.29 * Math.cos(a), -0.09 + 0.29 * Math.sin(a));
     for (let j = 0; j < 18; j++) stripe(wheel(j * 0.3), wheel((j + 1) * 0.3), 0.073);
@@ -564,7 +609,7 @@ export function build(campus, links, webgl) {
   const group = new T.Group(),
     grove = new T.Group();
   const { canvas, cars, trees, size, spaces } = terrain(campus, links, !webgl);
-  let parking = parkingFacilities(campus, spaces);
+  let bays = spaces, parking = parkingFacilities(campus, bays);
   const ground = new T.CanvasTexture(canvas);
   ground.colorSpace = T.SRGBColorSpace;
   ground.anisotropy = 4;
@@ -632,7 +677,8 @@ export function build(campus, links, webgl) {
   // Keep the new door approach clear of parked cars and trees.
   function refreshAccess(links) {
     const next = terrain(campus, links, !webgl);
-    parking = parkingFacilities(campus, next.spaces);
+    bays = next.spaces;
+    parking = parkingFacilities(campus, bays);
     ground.image = next.canvas;
     ground.needsUpdate = true;
     if (!webgl) return;
@@ -648,5 +694,8 @@ export function build(campus, links, webgl) {
     grove.clear();
     addVegetation(grove, next.trees, heightAt);
   }
-  return { group, grove, targets, refreshAccess, heightAt, get parking() { return parking; } };
+  return { group, grove, targets, refreshAccess, heightAt,
+    get parking() { return parking; },
+    get bays() { return bays; },
+  };
 }

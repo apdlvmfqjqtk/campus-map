@@ -97,11 +97,17 @@ const ui = `
       </div>
       <div id="ed-image-settings" hidden>
         <div class="ed-section-title">도면 대고 그리기${button('hide-image', 'x', '접기')}</div>
+          <div id="ed-rotate-image">
+            ${button('ref-left', 'rotate-ccw', '왼쪽으로 90도 회전')}
+            <output id="ed-angle-label">0°</output>
+            ${button('ref-right', 'rotate-cw', '오른쪽으로 90도 회전')}
+          </div>
+          <label>기울기<input type="range" id="ed-angle" min="-45" max="45" step="0.5" value="0"></label>
         <label>불투명도<input type="range" id="ed-opacity" min="5" max="100" value="65"></label>
         <label>크기<input type="range" id="ed-scale" min="20" max="300" value="100"></label>
         <label>좌우<input type="range" id="ed-left" min="-200" max="100" value="0"></label>
         <label>상하<input type="range" id="ed-top" min="-200" max="100" value="0"></label>
-        <small>참고 이미지는 이 화면에만 표시되며 저장되지 않습니다.</small>
+          <small>피난안내도 사진은 계단과 복도 방향을 먼저 맞추세요. 사진은 이 화면에만 표시되며 저장되지 않습니다.</small>
         ${button('remove-image', 'image-off', '이미지 제거', true)}
       </div>
     </section>
@@ -360,22 +366,32 @@ export function createStudio(campuses, onClose) {
       return;
     }
     removeImage();
-    ref = { url, opacity: 0.65, scale: 1, x: 0, y: 0 };
-    for (const [id, v] of Object.entries({ opacity: 65, scale: 100, left: 0, top: 0 })) el(id).value = v;
+    ref = { url, opacity: 0.65, scale: 1, x: 0, y: 0, turns: 0, angle: 0 };
+    el('angle-label').value = '0°';
+    for (const [id, v] of Object.entries({ opacity: 65, scale: 100, left: 0, top: 0, angle: 0 })) el(id).value = v;
     if (three) switchMode(false);
     el('image-settings').hidden = false;
     el('trace').classList.add('on');
     draw();
   };
-  el('image-settings').oninput = () => {
+  function updateReference() {
     Object.assign(ref, {
+      angle: Number(el('angle').value),
       opacity: el('opacity').value / 100,
       scale: el('scale').value / 100,
       x: (el('left').value * frame.w) / 100,
       y: (el('top').value * frame.h) / 100,
     });
+    el('angle-label').value = ((ref.turns * 90 + ref.angle + 540) % 360 - 180) + '°';
     draw();
-  };
+  }
+  el('image-settings').oninput = updateReference;
+  for (const [id, step] of [['ref-left', -1], ['ref-right', 1]]) {
+    el(id).onclick = () => {
+      ref.turns = (ref.turns + step + 4) % 4;
+      updateReference();
+    };
+  }
   el('remove-image').onclick = () => {
     removeImage();
     draw();

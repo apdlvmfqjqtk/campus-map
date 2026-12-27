@@ -419,6 +419,19 @@ body.night #studio {
   max-height: 90%;
   overflow: auto;
 }
+#ed-rotate-image {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+  border-radius: 8px;
+  background: var(--soft);
+  font-size: 14px;
+}
+#ed-rotate-image button {
+  width: 42px;
+  height: 36px;
+}
 #ed-image-settings label {
   display: flex;
   align-items: center;

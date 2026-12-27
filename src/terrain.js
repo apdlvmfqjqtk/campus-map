@@ -13,10 +13,10 @@ export function parkingSpaces(campus, links) {
   const aisles = [...roadSurfaces(campus), ...links.map((points) => ({ points, width: 1.55 }))];
   const spaces = [];
   for (const lot of campus.parking) {
-    for (const [x, z, u, v, designation] of lot.rows) {
+    for (const [x, z, u, v, marking, bays, group] of lot.rows) {
       const angle = Math.atan2(v - z, u - x);
       const length = Math.hypot(u - x, v - z);
-      const count = Math.max(1, Math.round(length / 1.23));
+      const count = bays ?? Math.max(1, Math.round(length / 1.23));
       const width = length / count;
       const vehicleRadius = Math.hypot(0.5, 1.05);
       for (let i = 0; i < count; i++) {
@@ -26,7 +26,12 @@ export function parkingSpaces(campus, links) {
         if (aisles.some((road) => road.points.some((b, j) =>
           j && distance(center, closest(center, road.points[j - 1], b)) < road.width / 2 + vehicleRadius
         ))) continue;
-        spaces.push({ lot, center, outline, angle, designation });
+        // A moved entrance can remove a bay. Never shift its saved mark to a neighbour.
+        const key = center.map((n) => n.toFixed(2)).join('_');
+        const custom = campus.parkingMarks?.[key];
+        const manual = !marking && (custom === 'accessible' || custom === 'charging');
+        const designation = manual ? custom : marking;
+        spaces.push({ lot, center, outline, angle, designation, group, key, manual });
       }
     }
   }
@@ -261,22 +266,41 @@ export function terrain(campus, links, flat = false, spaces = parkingSpaces(camp
     }
   }
   const cars = [];
-  for (const { lot, center, outline, angle, designation } of spaces) {
+  if (campus.key === 'ns') {
+    // The blue walkway wraps the three bays on the south side of the student centre.
+    const walkway = [[24.63, 40.64], [30.23, 40.43], [30.08, 35.02]];
+    line(walkway, '#fff', 0.65);
+    line(walkway, '#6396bc', 0.5);
+  }
+  for (const { lot, center, outline, angle, designation, group } of spaces) {
     // A stall is paint on the pavement. No secondary slab or border.
+    if (designation === 'fast') fill(outline, '#5fb794');
     line(outline, '#faf9ed', 0.13, true);
     if (designation === 'accessible') {
       ctx.save();
       ctx.translate(...center);
       ctx.rotate(angle + Math.PI);
+      if (group === 'hall') {
+        for (let j = 0; j < 5; j++) line([[-0.79,1-j*0.45],[-0.53,0.90-j*0.45]], '#407eb8', 0.17);
+      }
       disk(-0.14, -0.46, 0.099, '#fff');
       ring(-0.15, 0.09, 0.29, '#fff', 0.083);
       line([[-0.14, -0.31], [-0.09, 0.05], [0.23, 0.05], [0.42, 0.36], [0.54, 0.29]], '#fff', 0.092);
       ctx.restore();
       continue;
     }
+    if (designation === 'fast' || designation === 'charging') {
+      ctx.save();
+      ctx.translate(...center);
+      ctx.rotate(angle + Math.PI);
+      line([[0.16,-0.45],[-0.22,0.02],[0.2,0.02],[-0.16,0.45]], '#fff', 0.12);
+      block(0, -0.99, 0.39, 0.21, '#344950');
+      ctx.restore();
+      continue;
+    }
     // Illustrative occupancy, kept separate from the number of marked stalls.
     const density = lot.density ?? (campus.key === 'ns' && center[1] < -75 ? 0.2 : 0.41);
-    if (rng() > density || (lot.charging && inside(lot.charging, outline))) continue;
+    if (rng() > density) continue;
     cars.push([...center, angle]);
     fill(rect(...center, 1, 2.1, angle), '#6f818c');
   }

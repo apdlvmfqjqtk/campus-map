@@ -55,6 +55,16 @@ function label(r, k) {
   return `<g transform="translate(${cx} ${cy})">${body}</g>`;
 }
 
+function referenceImage(frame, ref) {
+  const sideways = ref.turns % 2 !== 0;
+  const width = (sideways ? frame.h : frame.w) * ref.scale;
+  const height = (sideways ? frame.w : frame.h) * ref.scale;
+  const cx = ref.x + frame.w * ref.scale / 2, cy = ref.y + frame.h * ref.scale / 2;
+  return `<image href="${ref.url}" transform="translate(${cx} ${cy}) rotate(${ref.turns * 90 + ref.angle})"
+    x="${-width / 2}" y="${-height / 2}" width="${width}" height="${height}"
+    opacity="${ref.opacity}" preserveAspectRatio="xMidYMid meet"/>`;
+}
+
 export function blueprint(frame, plan, index, k, invalid, reference) {
   const poly = frame.poly.map((p) => p.join(',')).join(' ');
   const { rooms } = plan;
@@ -105,7 +115,7 @@ export function blueprint(frame, plan, index, k, invalid, reference) {
     <polygon points="${poly}" fill="url(#ruler)"/>
     <defs><clipPath id="ed-footprint"><polygon points="${poly}"/></clipPath></defs>
     <g clip-path="url(#ed-footprint)">
-      ${ref ? `<image href="${reference.url}" x="${reference.x}" y="${reference.y}" width="${frame.w * reference.scale}" height="${frame.h * reference.scale}" opacity="${reference.opacity}" preserveAspectRatio="none"/>` : ''}
+      ${ref ? referenceImage(frame, reference) : ''}
       ${fill}${doors}${labels}
     </g>
     <polygon points="${poly}" fill="none" stroke="#35485a" stroke-linejoin="round" stroke-width=".44"/>
