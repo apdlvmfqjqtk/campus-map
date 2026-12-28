@@ -1,6 +1,6 @@
 import { icon } from './icons.js';
 import { types, levels, frameOf, getPlan, keyOf, defaultPlan } from './indoor.js';
-import { bongsoKey, matchBongso } from './bongso.js';
+import { residenceFloor, matchBongso, signCorners } from './bongso.js';
 import { detect, mainWing, placeSpaces } from './plan-scan.js';
 import {
   readPhoto,
@@ -162,7 +162,7 @@ export function openScanner(buildings, current, floor, plan, apply) {
   function update() {
     const level = el('level').value;
     const fit = el('fit').value;
-    const matched = registered && keyOf(p, level) === bongsoKey && fit === 'auto';
+    const matched = registered && residenceFloor(keyOf(p, level)) && fit === 'auto';
     const visible = matched ? registered : detected;
     if (spaces !== visible) selected = 0;
     spaces = visible;
@@ -171,7 +171,8 @@ export function openScanner(buildings, current, floor, plan, apply) {
       const base = defaultPlan(p, level);
       const rooms = base.rooms.map((r, id) => {
         const { kind } = spaces[id];
-        return { ...r, id, kind, name: types[kind][0] };
+        spaces[id].no = r.no;
+        return { ...r, id, kind, name: kind === r.kind ? r.name : types[kind][0] };
       });
       layout = { rooms, regions: spaces, box: { x: 0, y: 0, w: frame.w, h: frame.h }, sx: 0.05, sy: 0.05 };
     } else {
@@ -210,7 +211,7 @@ export function openScanner(buildings, current, floor, plan, apply) {
           '로 가정합니다. 공간을 눌러 유형을 고치거나 제외하세요. 호수와 크기는 적용 후 수정할 수 있습니다.'
       : '닫힌 공간을 찾지 못했습니다. 영역 보정으로 도면만 남기거나 벽선 감도를 바꿔 보세요.';
     el('fit-info').textContent = matched
-      ? '봉소학사 2층 안내도 기준입니다. 다른 맞춤 방식을 고르면 사진 분석 결과만 표시합니다.'
+      ? '봉소학사 2·3층 안내도와 공통 구조를 기준으로 ' + level + ' 호수를 표시합니다.'
       : spaces.length
         ? (layout.box === wing ? '건물 안쪽의 넓은 직사각형' : '건물 전체 크기') +
           '에 맞췄습니다.' +
@@ -331,14 +332,29 @@ export function openScanner(buildings, current, floor, plan, apply) {
       const input = await load();
       await new Promise((resolve) => setTimeout(resolve, 30));
       if (job !== id) return;
-      const handles = keepCorners ? points : corners(input);
-      const image = straighten(input, handles);
-      const next = detect(pixels(image), Number(el('sensitivity').value));
+      let handles = keepCorners ? points : corners(input);
+      let image = straighten(input, handles);
+      const sensitivity = Number(el('sensitivity').value);
+      let next = detect(pixels(image), sensitivity);
+      let match = !example && matchBongso(next, keepCorners);
+      if (!match && !keepCorners && !example && residenceFloor(keyOf(p, el('level').value))) {
+        const crop = signCorners(pixels(input));
+        if (validCorners(crop)) {
+          const corrected = straighten(input, crop);
+          const candidates = detect(pixels(corrected), sensitivity);
+          match = matchBongso(candidates, true);
+          if (match) {
+            handles = crop;
+            image = corrected;
+            next = candidates;
+          }
+        }
+      }
       source = input;
       points = handles;
       photo = image;
       detected = next;
-      registered = !example && matchBongso(next);
+      registered = match;
       selected = 0;
       demo = example;
       revised = false;

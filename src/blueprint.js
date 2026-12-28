@@ -1,6 +1,8 @@
 import { types, doorInfo, labelOf } from './indoor.js';
 import { icon } from './icons.js';
 import { loungeItems } from './lounge.js';
+import { fittings } from './residence.js';
+import { feature, layouts } from './bongso.js';
 
 export function escapeText(value) {
   return String(value).replace(
@@ -31,22 +33,28 @@ function loungeSymbols(r, k) {
   const vertical = free * k < (letters.length + 1) * 16;
   const size = Math.min(16 / k, free * 0.56, (r.h - 0.2) / Math.max(1, letters.length * 1.2));
   const title = vertical
-    ? letters.map((c, i) => `<tspan x="0" y="${(i - (letters.length - 1) / 2) * 1.2 * size}">${escapeText(c)}</tspan>`).join('')
+    ? letters
+        .map(
+          (c, i) => `<tspan x="0" y="${(i - (letters.length - 1) / 2) * 1.2 * size}">${escapeText(c)}</tspan>`
+        )
+        .join('')
     : escapeText(r.name);
-  let svg = size * k < 7 ? '' :
-    `<text transform="translate(${r.x + free / 2} ${r.y + r.h / 2})"
+  let svg =
+    size * k < 7
+      ? ''
+      : `<text transform="translate(${r.x + free / 2} ${r.y + r.h / 2})"
       font-weight="700" fill="#35682f" font-size="${size}">${title}</text>`;
   for (const { kind, x, y, w, h } of items) {
     const fridge = kind === 'fridge';
     const title = fridge ? '음료 냉장고' : '전자레인지';
     const color = fridge ? '#19617c' : '#97511b';
     const label = fridge ? '냉장고' : '전자레인지';
-    const font = Math.min(14 / k, 0.9 * w / label.length, h * 0.4);
+    const font = Math.min(14 / k, (0.9 * w) / label.length, h * 0.4);
     svg += `<g data-appliance="${kind}" transform="translate(${x} ${y})">
       <title>${title}</title>
       <rect width="${w}" height="${h}" rx="0.04" fill="${fridge ? '#c8e7f5' : '#ffe5bc'}" stroke="${color}" stroke-width=".035"/>
-      <rect x="0" y="${h*0.08}" width="${w*0.09}" height="${h*0.84}" rx=".015" fill="${color}"/>
-      ${font*k >= 8 ? `<text x="${w*0.55}" y="${h/2}" font-weight="650" font-size="${font}" fill="${color}">${label}</text>` : ''}
+      <rect x="0" y="${h * 0.08}" width="${w * 0.09}" height="${h * 0.84}" rx=".015" fill="${color}"/>
+      ${font * k >= 8 ? `<text x="${w * 0.55}" y="${h / 2}" font-weight="650" font-size="${font}" fill="${color}">${label}</text>` : ''}
     </g>`;
   }
   return svg;
@@ -62,17 +70,27 @@ function label(r, k) {
   if (kind === 'hall') {
     if (Math.max(w, h) < 5 && r.name === types.hall[0]) return '';
     const wide = w >= h;
-    const size = Math.min(14 / k, Math.max(w, h) / 8, Math.min(w, h) * 0.59);
+    const size = Math.min(14 / k, Math.max(w, h) / Math.max(4, r.name.length * 1.12), Math.min(w, h) * 0.59);
     if (size * k < 7) return '';
-    return `<text transform="translate(${cx} ${cy}) rotate(${wide ? 0 : 90})" fill="#6a7e8b" font-weight="600" font-size="${size}" letter-spacing=".13em">${escapeText(r.name.slice(0, 9))}</text>`;
+    return `<text transform="translate(${cx} ${cy}) rotate(${wide ? 0 : 90})" fill="#516573" font-weight="600" font-size="${size}" letter-spacing=".08em">${escapeText(r.name)}</text>`;
   }
   const size = Math.min(
     17 / k,
     h * (k < 5 ? 0.48 : 0.26),
     w / Math.max(2.4, (r.no || '').length * 0.72 + 0.7)
   );
-  const title = kind === 'lift' && w < 3 && r.name === types.lift[0] ? '승강기' : r.name;
-  const fs = Math.min(size * 0.79, (w - 0.6) / Math.max(2, title.length));
+  const title =
+    r.name === '인성관 행정실' && w * k < 82
+      ? '행정실'
+      : r.layout && kind === 'dorm'
+        ? layouts[r.layout]
+        : kind === 'lift' && w < 3 && r.name === types.lift[0]
+          ? '승강기'
+          : r.name;
+  const fs = Math.min(
+    size * 0.79,
+    (w - 0.42) / Math.max(2, title.replaceAll(' ', '').length + (title.match(/ /g)?.length || 0) * 0.32)
+  );
   const hasName = fs * k >= 8 && h * k >= 32;
   const numY = hasName ? -0.55 * size : 0;
   let body = '';
@@ -92,7 +110,8 @@ function referenceImage(frame, ref) {
   const box = ref.box || { x: 0, y: 0, w: frame.w, h: frame.h };
   const width = (sideways ? box.h : box.w) * ref.scale;
   const height = (sideways ? box.w : box.h) * ref.scale;
-  const cx = ref.x + box.x + box.w * ref.scale / 2, cy = ref.y + box.y + box.h * ref.scale / 2;
+  const cx = ref.x + box.x + (box.w * ref.scale) / 2,
+    cy = ref.y + box.y + (box.h * ref.scale) / 2;
   return `<image href="${ref.url}" transform="translate(${cx} ${cy}) rotate(${ref.turns * 90 + ref.angle})"
     x="${-width / 2}" y="${-height / 2}" width="${width}" height="${height}"
     opacity="${ref.opacity}" preserveAspectRatio="${ref.box ? 'none' : 'xMidYMid meet'}"/>`;
@@ -115,6 +134,24 @@ export function blueprint(frame, plan, index, k, invalid, reference) {
     const open = kind === 'lounge' && r.open;
     const edge = open || (kind === 'hall' && residence) ? 'none' : kind === 'hall' ? '#9eafb9' : '#546774';
     fill += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${active ? (invalid ? '#ffdfdb' : '#c8f2e1') : types[kind][3]}" fill-opacity="${ref ? 0.56 : 1}" stroke="${edge}" stroke-width="${wall ? 0.05 : kind === 'hall' ? 0.1 : 0.255}"/>`;
+    if (feature(plan.key, r) === 'dim' && !active)
+      fill += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#c4cdd2"/>`;
+    for (const item of fittings(plan.key, r, active && k > 24)) {
+      const appliance = ['microwave', 'purifier'].includes(item.shape);
+      const attr = appliance ? `data-appliance="${item.shape}"` : '';
+      const text = item.label;
+      const font = Math.min(13 / k, (item.w * 0.94) / text.length, item.h * 0.38);
+      const show =
+        font * k >= 8 &&
+        (appliance ||
+          ['청소칸', '비데', '침대', '이층 침대', '옷장', '건조기', '세탁기', '책상', '세면대'].includes(
+            text
+          ));
+      fill += `<g ${attr}><title>${text}</title><rect x="${item.x}" y="${item.y}" width="${item.w}" height="${item.h}"
+        rx="${item.shape === 'y' ? 0.21 : 0.05}" fill="${item.color}" fill-opacity="${appliance ? 0.78 : 0.42}"
+        stroke="${appliance ? '#2d495b' : '#577687'}" stroke-width=".024" stroke-opacity=".68"/>
+        ${show ? `<text x="${item.x + item.w / 2}" y="${item.y + item.h / 2}" fill="${appliance ? '#fff' : '#254458'}" font-size="${font}" font-weight="650">${text}</text>` : ''}</g>`;
+    }
     if (kind === 'stairs') {
       for (let j = 1; j < 11; j++) {
         fill += `<path d="M${x + 0.2} ${y + (h * j) / 11}h${w - 0.4}" stroke="#b6c5d1" stroke-width=".09"/>`;
@@ -130,10 +167,17 @@ export function blueprint(frame, plan, index, k, invalid, reference) {
           }
       }
     }
+    if (kind === 'lobby' || kind === 'recess' || kind === 'parcel') {
+      doors += `<path d="M${x + 0.15} ${y}h${w - 0.3}" stroke="${types[kind][3]}" stroke-width=".35"/>`;
+    }
+    if (kind === 'lobby')
+      doors += `<path d="M${x + 0.15} ${y + h}h${w - 0.3}" stroke="#53a7aa" stroke-width=".35" stroke-dasharray="1.15 .14"/>`;
+    if (feature(plan.key, r) === 'connected')
+      doors += `<path d="M${x} ${y + h - 1.93}v1.5" stroke="#a3dcdf" stroke-width=".35"/>`;
     if (!open) doors += door(r);
     labels += `<g aria-label="${escapeText(labelOf(r))}">${label(r, k)}</g>`;
     if (active) {
-      handles = `<rect x="${x}" y="${y}" width="${w}" height="${h}" stroke="${tone}" stroke-width="${2.5 / k}" fill="none" ${open ? `stroke-dasharray="${6/k} ${4/k}"` : ''}/>`;
+      handles = `<rect x="${x}" y="${y}" width="${w}" height="${h}" stroke="${tone}" stroke-width="${2.5 / k}" fill="none" ${open ? `stroke-dasharray="${6 / k} ${4 / k}"` : ''}/>`;
       for (const a of [x, x + w])
         for (const b of [y, y + h]) {
           handles += `<rect x="${a - 4 / k}" y="${b - 4 / k}" width="${8 / k}" height="${8 / k}" rx="${1 / k}" fill="#fff" stroke="${tone}" stroke-width="${1.8 / k}"/>`;

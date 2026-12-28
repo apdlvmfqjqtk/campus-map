@@ -29,6 +29,7 @@ export function loungeItems(r) {
 // Parts go into the existing instanced mesh. u is width across the front,
 // v is height above the finished floor and depth runs towards the back.
 export function furnishLounge(r, box) {
+  let cooler = 0;
   for (const item of loungeItems(r)) {
     const fridge = item.kind === 'fridge';
     const scale = item.w / (fridge ? 0.73 : 0.62);
@@ -44,11 +45,12 @@ export function furnishLounge(r, box) {
       );
     }
     if (fridge) {
-      part('#c2ced1', 0, 0.99, 0.39, 0.665, 1.96, 0.68);
-      part('#2d4147', 0, 0.99, 0.045, 0.66, 1.95, 0.055);
+      const cream = cooler++ % 2 === 0;
+      part(cream ? '#ded7b9' : '#c2ced1', 0, 0.99, 0.39, 0.665, 1.96, 0.68);
+      part(cream ? '#ab926c' : '#72797c', 0, 0.99, 0.045, 0.66, 1.95, 0.055);
       part('#e5f9f5', 0, 1.855, 0.014, 0.625, 0.164, 0.024);
       part('#168779', 0, 1.76, 0.014, 0.625, 0.024, 0.024);
-      part('#477586', 0, 0.987, 0.015, 0.56, 1.45, 0.014);
+      part(cream ? '#8ca6a0' : '#5c8493', 0, 0.987, 0.015, 0.56, 1.45, 0.014);
       for (let i = 0; i < 5; i++) {
         part('#9ecbd2', 0, 0.4 + i * 0.27, 0.006, 0.55, 0.019, 0.009);
       }
@@ -58,12 +60,14 @@ export function furnishLounge(r, box) {
         part('#829399', 0, 0.064 + i * 0.037, 0.012, 0.51, 0.013, 0.019);
       }
     } else {
-      // Two adjacent worktop sections support the countertop microwaves.
-      part('#60696c', 0, 0.06, 0.34, 0.58, 0.12, 0.5);
-      part('#c7ad8b', 0, 0.47, 0.33, 0.605, 0.76, 0.56);
-      part('#535f68', 0, 0.765, 0.035, 0.22, 0.024, 0.04);
-      part('#f4e4cb', 0, 0.88, 0.31, 0.61, 0.06, 0.62);
-      part('#e3e7e6', 0, 1.08, 0.3, 0.53, 0.34, 0.45);
+      for (const u of [-0.27, 0.27])
+        for (const v of [0.055, 0.55]) {
+          part('#303436', u, 0.45, v, 0.036, 0.83, 0.036);
+          part('#191f25', u, 0.04, v, 0.064, 0.08, 0.065);
+        }
+      part('#b67646', 0, 0.73, 0.04, 0.61, 0.24, 0.04);
+      part('#e2ae76', 0, 0.88, 0.31, 0.61, 0.06, 0.62);
+      part('#25262a', 0, 1.08, 0.3, 0.53, 0.34, 0.45);
       part('#202b32', -0.045, 1.08, 0.067, 0.399, 0.296, 0.022);
       part('#405461', -0.055, 1.08, 0.052, 0.305, 0.19, 0.012);
       part('#c9d2d4', 0.13, 1.08, 0.04, 0.018, 0.24, 0.045);

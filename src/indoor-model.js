@@ -3,6 +3,8 @@ import { METRES } from './campus.js';
 import { types, doorInfo, frameOf } from './indoor.js';
 import { inside } from './paths.js';
 import { furnishLounge } from './lounge.js';
+import { fitOut } from './residence.js';
+import { feature, stations } from './bongso.js';
 
 export function disposeInterior(group) {
   group.removeFromParent();
@@ -14,29 +16,36 @@ export function disposeInterior(group) {
 }
 
 // Both the campus cutaway and the isolated preview use the same room geometry.
-export function makeInterior(p, plan, selected = -1, inCampus = false) {
+export function makeInterior(p, plan, selected = -1, inCampus = false, detail = false) {
   const group = new T.Group(),
     frame = frameOf(p);
-  const boxes = [];
-  const shape = new T.Shape(frame.poly.map(([x, y]) => new T.Vector2(x, -y)));
-  const base = new T.Mesh(
-    new T.ExtrudeGeometry(shape, { depth: 0.38, bevelEnabled: false }),
-    new T.MeshLambertMaterial({ color: 0xd2dbde })
-  );
-  base.rotation.x = -Math.PI / 2;
-  base.position.y = -0.37;
-  base.receiveShadow = !inCampus;
-  group.add(base);
+  const boxes = [],
+    rounds = [];
+  const single = detail && plan.rooms[selected]?.kind !== 'lounge';
+  const residence = plan.key?.startsWith('c28/');
+  if (!single) {
+    const shape = new T.Shape(frame.poly.map(([x, y]) => new T.Vector2(x, -y)));
+    const base = new T.Mesh(
+      new T.ExtrudeGeometry(shape, { depth: 0.38, bevelEnabled: false }),
+      new T.MeshLambertMaterial({ color: 0xd2dbde })
+    );
+    base.rotation.x = -Math.PI / 2;
+    base.position.y = -0.37;
+    base.receiveShadow = !inCampus;
+    group.add(base);
+  }
   plan.rooms.forEach((r, index) => {
+    if (single && index !== selected) return;
     // Wall caps and fittings have thickness. Keep their outer faces inside the room.
-    function box(color, x, y, z, w, h, d) {
+    function box(color, x, y, z, w, h, d, axis) {
       const left = Math.max(r.x, x - w / 2),
         right = Math.min(r.x + r.w, x + w / 2);
       const top = Math.max(r.y, z - d / 2),
         bottom = Math.min(r.y + r.h, z + d / 2);
       if (right > left && bottom > top) {
-        boxes.push({
+        (axis ? rounds : boxes).push({
           color,
+          axis,
           x: (left + right) / 2,
           y,
           z: (top + bottom) / 2,
@@ -50,20 +59,52 @@ export function makeInterior(p, plan, selected = -1, inCampus = false) {
       cx = x + w / 2,
       cz = z + d / 2;
     const chosen = index === selected;
-    const wall = chosen ? '#08936b' : '#ecf0ef';
+    const wall = single ? '#f5efe1' : chosen ? '#08936b' : '#ecf0ef';
+    const mode = feature(plan.key, r);
     if (kind === 'wall') {
       box(chosen ? '#0bab76' : '#71848c', cx, 0.87, cz, w, 1.72, d);
       return;
     }
-    box(chosen ? '#9fe6cd' : types[kind][3], cx, 0.064, cz, w, 0.108, d);
+    box(single ? '#c2c5c3' : chosen ? '#9fe6cd' : types[kind][3], cx, 0.064, cz, w, 0.108, d);
+    if (single) box('#72858d', cx, -0.09, cz, w, 0.2, d);
+    const furnish =
+      residence ||
+      r.layout ||
+      ['laundry', 'gym', 'dining', 'canteen', 'parcel', 'service', 'lobby', 'recess'].includes(kind);
+    if (furnish) fitOut(plan.key, r, box, single || (chosen && kind === 'dorm'));
+    if (residence && kind === 'lift') {
+      box('#e5e4d8', cx + 0.22, 1.07, cz, w - 0.44, 1.94, d - 0.12);
+      for (const s of [-1, 1]) box('#ad805b', x + 0.21, 1, cz + s * 0.38, 0.09, 1.84, 0.747);
+      box('#dfb13a', x + 0.13, 0.14, cz, 0.23, 0.04, 1.51);
+      return;
+    }
     if (kind === 'hall') return;
     if (kind === 'lounge') {
       furnishLounge(r, box);
+      if (residence && r.open && plan.rooms.some((o) => feature(plan.key, o) === 'sorting')) {
+        // Edge panel of the sliding screen, leaving the main passage clear.
+        box('#c3e1de', cx, 0.53, z + d - 0.04, w, 0.81, 0.045);
+        box('#269670', cx, 0.98, z + d - 0.04, w, 0.11, 0.048);
+        for (const s of [-1, 1])
+          box('#7c969c', cx + s * (w / 2 - 0.04), 0.59, z + d - 0.04, 0.065, 1.09, 0.07);
+      }
       // The adjacent lift and dorm provide the back walls. Keep both hall edges open.
       if (r.open) return;
     }
     const gap = doorInfo(r);
     for (const side of ['top', 'bottom', 'left', 'right']) {
+      if (
+        (kind === 'lobby' && ['top', 'bottom'].includes(side)) ||
+        (kind === 'recess' && ['top', 'right'].includes(side)) ||
+        (kind === 'laundry' && ['bottom', 'right'].includes(side)) ||
+        (kind === 'gym' && side === 'left') ||
+        (kind === 'canteen' && ['left', 'bottom'].includes(side)) ||
+        (kind === 'parcel' && side === 'top') ||
+        (residence && kind === 'stairs' && r.door === 'none' && side === 'bottom') ||
+        (residence && kind === 'wash' && side === 'right') ||
+        (mode === 'connected' && side === 'left')
+      )
+        continue;
       const along = side === 'top' || side === 'bottom';
       const length = along ? w : d;
       const edge = along ? (side === 'top' ? z : z + d) : side === 'left' ? x : x + w;
@@ -72,22 +113,34 @@ export function makeInterior(p, plan, selected = -1, inCampus = false) {
           span = end - start;
         const u = along ? x + middle : edge,
           v = along ? edge : z + middle;
-        box(wall, u, 0.78, v, along ? span : 0.21, 1.38, along ? 0.21 : span);
-        box(chosen ? '#037754' : '#566c79', u, 1.5, v, along ? span : 0.24, 0.075, along ? 0.24 : span);
+        const front =
+          r.door === 'top' || (kind === 'dorm' && r.door === 'none' && z >= 9.5) ? 'top' : 'bottom';
+        const height = single ? (side === front ? 0.12 : along ? 2.15 : 0.59) : 1.38;
+        box(wall, u, 0.1 + height / 2, v, along ? span : 0.21, height, along ? 0.21 : span);
+        box(
+          single ? '#97a8a8' : chosen ? '#037754' : '#566c79',
+          u,
+          height + 0.13,
+          v,
+          along ? span : 0.24,
+          0.06,
+          along ? 0.24 : span
+        );
       }
       if (side === r.door) {
         segment(0, gap.start);
         segment(gap.start + gap.span, length);
         const delta = ((side === 'bottom' || side === 'right' ? -1 : 1) * gap.span) / 2;
-        box(
-          '#c69262',
-          along ? x + gap.start : edge + delta,
-          0.68,
-          along ? edge + delta : z + gap.start,
-          along ? 0.12 : gap.span,
-          1.13,
-          along ? gap.span : 0.12
-        );
+        if (!single)
+          box(
+            plan.key === 'c28/B1' ? '#499cb5' : '#c69262',
+            along ? x + gap.start : edge + delta,
+            0.68,
+            along ? edge + delta : z + gap.start,
+            along ? 0.12 : gap.span,
+            1.13,
+            along ? gap.span : 0.12
+          );
       } else segment(0, length);
     }
     if (kind === 'classroom' || kind === 'lab') {
@@ -113,7 +166,7 @@ export function makeInterior(p, plan, selected = -1, inCampus = false) {
           '#9aafbd',
           cx,
           0.13 + i * 0.078,
-          z + 0.14 + ((i + 0.5) * (d - 0.28)) / 10,
+          z + 0.14 + (((residence ? 9 - i : i) + 0.5) * (d - 0.28)) / 10,
           w * 0.8,
           0.22 + i * 0.15,
           (d - 0.28) / 10 - 0.03
@@ -121,7 +174,7 @@ export function makeInterior(p, plan, selected = -1, inCampus = false) {
     } else if (kind === 'lift') {
       box('#aca1d1', cx, 0.87, cz, w * 0.74, 1.54, d * 0.7);
       box('#e5e0f7', cx, 1.68, cz, w * 0.68, 0.1, d * 0.64);
-    } else if (kind === 'wc') {
+    } else if (kind === 'wc' && !furnish) {
       for (let i = 0; i < 3; i++)
         box(
           '#b8a1c9',
@@ -132,22 +185,27 @@ export function makeInterior(p, plan, selected = -1, inCampus = false) {
           1.36,
           d * 0.39
         );
-    } else if ((kind === 'office' || (kind === 'lounge' && !r.fridges && !r.microwaves)) && Math.min(w, d) > 3) {
+    } else if (
+      (kind === 'office' || (kind === 'lounge' && !r.fridges && !r.microwaves)) &&
+      Math.min(w, d) > 3
+    ) {
       box(kind === 'office' ? '#d3a774' : '#91ba67', cx, 0.55, cz, w * 0.55, 0.9, d * 0.28);
       box('#91a5b4', cx, 0.45, cz + d * 0.25, w * 0.32, 0.65, d * 0.14);
     }
   });
-  if (boxes.length) {
+  function batch(partsList, round) {
+    if (!partsList.length) return;
     const parts = new T.InstancedMesh(
-      new T.BoxGeometry(),
+      round ? new T.CylinderGeometry(0.5, 0.5, 1, 20) : new T.BoxGeometry(),
       new T.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
-      boxes.length
+      partsList.length
     );
     const obj = new T.Object3D(),
       color = new T.Color();
-    boxes.forEach(({ color: t, x, y, z, w, h, d }, i) => {
+    partsList.forEach(({ color: t, x, y, z, w, h, d, axis }, i) => {
       obj.position.set(x, y, z);
-      obj.scale.set(w, h, d);
+      obj.rotation.set(axis === 'z' ? Math.PI / 2 : 0, 0, axis === 'x' ? Math.PI / 2 : 0);
+      obj.scale.set(axis === 'x' ? h : w, axis === 'x' ? w : axis === 'z' ? d : h, axis === 'z' ? h : d);
       obj.updateMatrix();
       parts.setMatrixAt(i, obj.matrix);
       parts.setColorAt(i, color.set(t));
@@ -155,6 +213,8 @@ export function makeInterior(p, plan, selected = -1, inCampus = false) {
     parts.castShadow = parts.receiveShadow = !inCampus;
     group.add(parts);
   }
+  batch(boxes, false);
+  batch(rounds, true);
   if (inCampus) {
     group.position.set(frame.origin[0], 0, frame.origin[1]);
     group.scale.setScalar(1 / METRES);
@@ -178,6 +238,7 @@ export function preview3D(canvas, select) {
   sun.shadow.mapSize.set(2048, 2048);
   scene.add(new T.HemisphereLight(0xf7fcff, 0xdfedff, 1.93), sun, sun.target);
   let group,
+    building,
     plan,
     frame,
     angle,
@@ -213,13 +274,19 @@ export function preview3D(canvas, select) {
     camera.position.set(x + 400 * s * Math.cos(tilt), y + 400 * Math.sin(tilt), z + 400 * c * Math.cos(tilt));
     camera.lookAt(x, y, z);
     renderer.render(scene, camera);
-    tags.update((x, y) => {
-      const v = new T.Vector3(x, 0.5, y).project(camera);
-      return [((1 + v.x) * w) / 2, ((1 - v.y) * h) / 2];
-    }, selected, !!target && scale > 45);
+    tags.update(
+      (x, y) => {
+        const v = new T.Vector3(x, 0.5, y).project(camera);
+        return [((1 + v.x) * w) / 2, ((1 - v.y) * h) / 2];
+      },
+      selected,
+      !!target
+    );
   }
   function reset() {
+    const focused = !!target;
     target = null;
+    if (focused) rebuild();
     angle = -0.29;
     tilt = 0.92;
     zoom = 1;
@@ -230,28 +297,65 @@ export function preview3D(canvas, select) {
     );
     draw();
   }
-  function focusLounge(index) {
+  function focusRoom(index) {
     const r = plan.rooms[index];
-    if (r?.kind !== 'lounge') return;
-    target = { x: r.x + r.w - 0.62, y: 1, z: r.y + r.h / 2, index };
-    angle = -1.26;
-    tilt = 0.57;
+    if (!r) return;
+    const appliance = stations(plan.key, r)[0];
+    const lounge = r.kind === 'lounge';
+    const reverse = r.door === 'top' || (r.kind === 'dorm' && r.door === 'none' && r.y >= 9.5);
+    target = { x: r.x + r.w / 2, y: 0.86, z: r.y + r.h / 2, index };
+    angle =
+      (reverse ? Math.PI : 0) +
+      ({ wash: 0.51, laundry: 0.92, wc: -0.55, dorm: 0.36, parcel: Math.PI + 0.24 }[r.kind] ?? -0.36);
+    tilt = { dorm: 0.78, laundry: 0.63, wc: 1.03, wash: 0.86 }[r.kind] ?? 0.77;
+    let width = r.w,
+      depth = r.h,
+      height = 2.65;
+    if (lounge) {
+      target.x = r.x + r.w - 0.62;
+      target.y = 1.05;
+      angle = -1.26;
+      tilt = 0.57;
+      width = 1.65;
+      height = 2.25;
+    } else if (appliance) {
+      const mode = feature(plan.key, r);
+      target.x = appliance.x + appliance.w;
+      target.z = appliance.y + 0.44;
+      angle = -0.34;
+      tilt = 0.45;
+      width = 3.08;
+      depth = 1.55;
+      height = 2.16;
+      if (mode === 'dim' || mode === 'bins') {
+        target.x += mode === 'dim' ? 1.42 : -2;
+        width = 6.12;
+        tilt = 0.56;
+      }
+    }
+    const c = Math.abs(Math.cos(angle)),
+      s = Math.abs(Math.sin(angle));
     panX = panY = 0;
-    zoom = Math.min(18, canvas.clientWidth / (r.h + 1.9) / fit, canvas.clientHeight / 3.9 / fit);
+    zoom =
+      Math.min(
+        (canvas.clientWidth - 42) / (width * c + depth * s + 0.48),
+        (canvas.clientHeight - 65) /
+          ((width * s + depth * c) * Math.sin(tilt) + height * Math.cos(tilt) + 0.52)
+      ) / fit;
+    rebuild();
     draw();
   }
-  function update(p, data, index, first) {
+  function rebuild() {
     if (group) disposeInterior(group);
-    plan = data;
-    frame = frameOf(p);
-    group = makeInterior(p, data, index);
+    group = makeInterior(building, plan, selected, false, !!target);
     scene.add(group);
-    selected = index;
-    tags?.remove();
-    tags = roomTags(canvas.parentElement, data, select);
-    const extent = Math.max(frame.w, frame.h) * 0.79;
-    sun.position.set(frame.w / 2 - 56, 110, frame.h / 2 + 60);
-    sun.target.position.set(frame.w / 2, 0, frame.h / 2);
+    const extent = target
+      ? Math.max(5, plan.rooms[selected].w, plan.rooms[selected].h)
+      : Math.max(frame.w, frame.h) * 0.79;
+    const x = target?.x ?? frame.w / 2,
+      z = target?.z ?? frame.h / 2;
+    sun.position.set(x - 56, 110, z + 60);
+    sun.target.position.set(x, 0, z);
     Object.assign(sun.shadow.camera, {
       left: -extent,
       right: extent,
@@ -261,13 +365,27 @@ export function preview3D(canvas, select) {
       far: 350,
     });
     sun.shadow.camera.updateProjectionMatrix();
-    sun.shadow.normalBias = 0.04;
+    sun.shadow.normalBias = target ? 0.009 : 0.04;
     renderer.shadowMap.needsUpdate = true;
-    if (first || (target && (target.index !== selected || data.rooms[selected]?.kind !== 'lounge'))) reset();
-    else draw();
+  }
+  function update(p, data, index, first) {
+    building = p;
+    plan = data;
+    frame = frameOf(p);
+    selected = index;
+    tags?.remove();
+    tags = roomTags(canvas.parentElement, data, select);
+    if (first || (target && target.index !== selected)) {
+      target = null;
+      rebuild();
+      reset();
+    } else {
+      rebuild();
+      draw();
+    }
   }
   function magnify(factor, x = 0, y = 0) {
-    const next = Math.min(18, Math.max(0.5, zoom * factor));
+    const next = Math.min(target ? 65 : 18, Math.max(0.5, zoom * factor));
     panX += (x - panX) * (1 - next / zoom);
     panY += (y - panY) * (1 - next / zoom);
     zoom = next;
@@ -337,7 +455,7 @@ export function preview3D(canvas, select) {
     }
     const dist = Math.hypot(start.x - e.clientX, start.y - e.clientY);
     start = null;
-    if (dist > 5) return;
+    if (dist > 5 || target) return;
     const rect = canvas.getBoundingClientRect(),
       ray = new T.Raycaster();
     ray.setFromCamera(
@@ -366,15 +484,16 @@ export function preview3D(canvas, select) {
   return {
     update,
     reset,
-    focusLounge,
+    focusRoom,
     resize() {
-      if (target) focusLounge(target.index);
+      if (target) focusRoom(target.index);
       else reset();
     },
     magnify,
     clear() {
       if (group) disposeInterior(group);
       group = null;
+      target = null;
       tags?.remove();
       contacts.clear();
       start = pinch = null;
@@ -388,7 +507,7 @@ export function roomTags(host, plan, onSelect) {
   overlay.className = 'room-tags';
   host.append(overlay);
   const items = [];
-  const dorm = plan.rooms.some((r) => r.kind === 'dorm');
+  const dorm = plan.key === 'c28/B1' || plan.rooms.some((r) => r.kind === 'dorm');
   for (const [i, r] of plan.rooms.entries()) {
     const label = r.no.trim() || (dorm && r.kind !== 'hall' ? r.name : '');
     if (!label || r.kind === 'wall') continue;
@@ -398,7 +517,13 @@ export function roomTags(host, plan, onSelect) {
     tag.title = r.name;
     tag.onclick = () => onSelect(i);
     overlay.append(tag);
-    items.push({ tag, i, x: r.x + r.w / 2, y: r.y + r.h / 2, w: Math.min(110, 14 + label.length * (r.no ? 8 : 12)) });
+    items.push({
+      tag,
+      i,
+      x: r.x + r.w / 2,
+      y: r.y + r.h / 2,
+      w: Math.min(110, 14 + label.length * (r.no ? 8 : 12)),
+    });
   }
   return {
     remove: () => overlay.remove(),

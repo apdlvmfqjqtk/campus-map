@@ -233,7 +233,8 @@ function planBadge(p, level) {
     ? ''
     : plan.example
       ? '<small class="sample">예시 도면</small>'
-      : storedPlan(p, level) ? '<small>내 도면</small>' : '<small>안내도 기준</small>';
+      : storedPlan(p, level) ? '<small>내 도면</small>'
+      : plan.key === 'c28/B1' ? '<small>사진 기반 추정</small>' : '<small>안내도 기준</small>';
 }
 function floorRows(p) {
   return levels(p).map((f) => {
@@ -246,6 +247,7 @@ function floorRows(p) {
   });
 }
 function defaultFloor(p) {
+  if (p.id === 'c28') return '1F';
   return levels(p).find((f) => getPlan(p, f)?.rooms.length) || '1F';
 }
 function handleFloor(f) {
@@ -733,11 +735,11 @@ async function init() {
   setupWalkReview(campuses.ns);
   if (location.hash === '#indoor' || location.hash === '#scan') indoors();
   if (location.hash === '#scan') studio.scan();
-  const floorLink = location.hash.match(/^#indoor\/([a-z]\d+)\/(\d+F|B\d+|L)(\/lounge)?$/);
+  const floorLink = location.hash.match(/^#indoor\/([a-z]\d+)\/(\d+F|B\d+|L)(?:\/([a-zA-Z0-9]+))?$/);
   if (floorLink) {
     const building = Object.values(campuses).flatMap((c) => c.places).find((p) => p.id === floorLink[1]);
     if (building?.levels && levels(building).includes(floorLink[2])) {
-      if (floorLink[3]) studio.openLounge(building, floorLink[2]);
+      if (floorLink[3]) studio.openDetail(building, floorLink[2], floorLink[3]);
       else studio.open(building, floorLink[2], -1);
     }
   }

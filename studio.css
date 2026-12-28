@@ -546,8 +546,28 @@ body.night #studio {
   color: var(--accent);
   background: var(--tint);
 }
+#studio #ed-overview {
+  color: var(--accent);
+  width: auto;
+  padding: 0 5px 0 0;
+  gap: 4px;
+}
+#studio .ed-highlights button {
+  color: var(--accent);
+  background: var(--tint);
+  font-size: 13px;
+  gap: 5px;
+  min-height: 40px;
+  padding: 4px;
+}
+.ed-highlights + p {
+  margin: 14px 0 0;
+  color: var(--sub);
+}
 .ed-form small.ed-wide {
   color: var(--sub);
+  line-height: 1.55;
+  word-break: keep-all;
   margin-top: -6px;
   font-size: 12px;
 }

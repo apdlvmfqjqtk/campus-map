@@ -12,7 +12,8 @@ import { network, inside, between, distance, closest, clearSegment, approach } f
 import { snapEntry, validateEntries } from '../src/entrances.js';
 import assert from 'node:assert/strict';
 import { levels, frameOf, example, room, validatePlan, blank, searchIndoor, problem, getPlan } from '../src/indoor.js';
-import { matchBongso } from '../src/bongso.js';
+import { matchBongso, layouts, feature } from '../src/bongso.js';
+import { fittings } from '../src/residence.js';
 import { loungeItems } from '../src/lounge.js';
 import { blueprint } from '../src/blueprint.js';
 import { drawingStart, drawInside, tapInside, limitEdit } from '../src/indoor.js';
@@ -420,7 +421,70 @@ console.log(glocal.length, 'Glocal exteriors, locations and facilities OK');
   const plan = getPlan(residence, '2F');
   assert.deepEqual(validatePlan(plan, residence, '2F'), plan);
   assert(!plan.example);
-  assert.equal(getPlan(residence, '3F'), null);
+  const all = levels(residence).map((floor) => getPlan(residence, floor));
+  const [basement, first, ...upperPlans] = all;
+  const stairLocations = (data) => data.rooms.filter((r) => r.kind === 'stairs').map(({x,y})=>[x,y]);
+  for (const data of all) {
+    const floor = data.key.split('/')[1];
+    assert.deepEqual(validatePlan(data,residence,floor),data);
+    assert.deepEqual(stairLocations(data), [[19.5,0.5],[31,6.5]]);
+    const fixtures = data.rooms.flatMap(r => fittings(data.key,r));
+    assert.equal(fixtures.filter(i => i.label==='비데').length,data.rooms.filter(r => r.kind==='wc').length);
+    const numbers = data.rooms.filter(r => r.kind==='dorm').map(r => r.no);
+    for(const number of numbers) assert.equal(searchIndoor(residence,'봉소 '+number+'호').level,floor);
+    assert(data.rooms.every(r => !r.layout));
+    const model = makeInterior(residence,data);
+    for(const mesh of model.children.filter(o=>o.isInstancedMesh)) {
+      assert(mesh.instanceMatrix.array.every(Number.isFinite));
+    }
+    disposeInterior(model);
+    for (const [index,r] of data.rooms.entries()) {
+      if (r.kind==='dorm' && index>0) continue;
+      const focus = makeInterior(residence,data,index,false,true);
+      for (const mesh of focus.children.filter(o=>o.isInstancedMesh))
+        assert(mesh.instanceMatrix.array.every(Number.isFinite));
+      disposeInterior(focus);
+    }
+  }
+  assert.equal(first.rooms.filter(r=>r.kind==='dorm').length,17);
+  assert(!first.rooms.some(r=>r.no==='108' || r.kind==='lounge'));
+  assert(first.rooms.some(r=>r.kind==='lobby'));
+  assert(first.rooms.some(r=>feature(first.key,r)==='dim'));
+  for (const data of upperPlans) {
+    const n = data.key[4];
+    assert.deepEqual(data.rooms.map(({kind,x,y,w,h,no})=>[kind,x,y,w,h,no.slice(1)]),
+      plan.rooms.map(({kind,x,y,w,h,no})=>[kind,x,y,w,h,no.slice(1)]));
+    assert(!data.rooms.some(r=>r.no===n+'12'));
+    const lounge = data.rooms.find(r=>r.kind==='lounge');
+    assert(lounge.open && lounge.fridges===3 && lounge.microwaves===2);
+    const svg = blueprint(frameOf(residence),data,-1,88);
+    assert.equal(svg.match(/data-appliance="microwave"/g).length,n==='4'?3:2);
+    assert.equal(svg.match(/data-appliance="purifier"/g).length,2);
+    const fixtures=data.rooms.flatMap(r=>fittings(data.key,r));
+    assert.equal(fixtures.filter(i=>i.label==='청소칸').length,1);
+    if(n==='4') {
+      const oven=fixtures.find(r=>r.shape==='microwave');
+      assert(fixtures.some(r=>r.shape==='purifier' && Math.abs(r.y-oven.y)<0.1 && r.x>oven.x && r.x-oven.x<1));
+    }
+  }
+  for(const [term,kind] of [['봉소 지하 1층 세탁실','laundry'],['봉소 B1 헬스장','gym'],
+      ['봉소 택배','parcel'],['봉소 B02','service'],['봉소 B1 식당 쪽 계단','stairs']]){
+    const match=searchIndoor(residence,term);
+    assert.equal(match.level,'B1');
+    assert.equal(basement.rooms[match.index].kind,kind);
+  }
+  const extra = searchIndoor(residence,'봉소 4층 전자레인지');
+  assert.equal(feature(extra.plan.key,extra.plan.rooms[extra.index]),'extra');
+  const laundry = basement.rooms.find(r=>r.kind==='laundry');
+  const gym = basement.rooms.find(r=>r.kind==='gym');
+  assert.equal(laundry.x+laundry.w,gym.x);
+  assert.equal(laundry.door,'right');
+  const testRoom=(layout)=>validatePlan({...plan,rooms:[{...plan.rooms[0],layout}]},residence,'2F');
+  for (const layout of Object.keys(layouts)) assert.equal(testRoom(layout).rooms[0].layout,layout);
+  assert.throws(()=>testRoom('invalid'));
+  assert.deepEqual(fittings(plan.key,testRoom('quad').rooms[0]),fittings(plan.key,testRoom('shared').rooms[0]));
+  assert.equal(fittings(plan.key,testRoom('twin').rooms[0]).filter(r=>r.label==='침대').length,2);
+  console.log('Bongso B1–5F: 109 room numbers, two stair lines, facilities and editable layouts OK');
   assert.equal(searchIndoor(residence, '봉소 2층').level, '2F');
   assert.equal(searchIndoor(residence, '봉소학사 212호'), undefined);
   const rooms = plan.rooms;
@@ -482,6 +546,14 @@ console.log(glocal.length, 'Glocal exteriors, locations and facilities OK');
     for(let i=start;i<end;i++) cells.push({x:10+20*i, y:10+20*row, w:20,h:20,kind:'classroom'});
   }
   assert.deepEqual(matchBongso(cells).map(r=>r.kind),rooms.map(r=>r.kind));
+  const reflected = cells.slice(2);
+  reflected.push({x:10,y:30,w:140,h:20,kind:'hall'});
+  assert.equal(matchBongso(reflected),null);
+  assert.equal(matchBongso(reflected,true).length,35);
+  // The 1F entrance replaces two rooms. Reject this as a residential scan.
+  const entrance = reflected.filter(r=>!(r.y===90 && (r.x===150 || r.x===170)));
+  entrance.push({x:150,y:90,w:40,h:20,kind:'classroom'});
+  assert.equal(matchBongso(entrance,true),null);
   console.log('Bongso 2F posted layout, scan registration, 23 room searches and connected halls OK');
 }
 const demo = example(),

@@ -3,9 +3,10 @@ import { categories, METRES } from './campus.js';
 import { between, distance, inside, clearSegment } from './paths.js';
 import { build } from './model.js';
 import { frontViews } from './landmarks.js';
-import { getPlan, frameOf, types } from './indoor.js';
+import { getPlan, frameOf, types, storedPlan } from './indoor.js';
 import { makeInterior, disposeInterior, roomTags } from './indoor-model.js';
 import { loungeItems } from './lounge.js';
+import { fittings } from './residence.js';
 import { icon } from './icons.js';
 import { entryBearing } from './entrances.js';
 
@@ -198,6 +199,10 @@ export function createView(select, notify, openPlan, openEntry) {
         ctx.lineWidth = 0.2;
         ctx.fillRect(r.x, r.y, r.w, r.h);
         if (!r.open && !(open && r.kind === 'hall')) ctx.strokeRect(r.x, r.y, r.w, r.h);
+        for (const item of floor.fittings.get(r)) {
+          ctx.fillStyle = item.color;
+          ctx.fillRect(item.x, item.y, item.w, item.h);
+        }
         for (const item of loungeItems(r)) {
           ctx.fillStyle = item.kind === 'fridge' ? '#19617c' : '#97511b';
           ctx.fillRect(item.x, item.y, item.w, item.h - 0.025);
@@ -501,10 +506,13 @@ export function createView(select, notify, openPlan, openEntry) {
       plate.userData.place = chosen;
       model.targets.push(plate);
       const badge = document.createElement('span');
-      badge.textContent = label + (plan?.rooms.length ? (plan.example ? ' · 예시' : ' · 내 도면') : '');
+      const source = plan?.example ? '예시' : storedPlan(chosen, label) ? '내 도면' :
+        plan?.key === 'c28/B1' ? '사진 기반 추정' : '실내 지도';
+      badge.textContent = label + (plan?.rooms.length ? ' · '+source : '');
       markers.get(chosen.id).el.append(badge);
       floor = { place: chosen, height, plate, badge, plan, interior };
       if (plan?.rooms.length) {
+        if(!renderer) floor.fittings = new Map(plan.rooms.map(r=>[r,fittings(plan.key,r)]));
         currentHome = false;
         floor.frame = frameOf(chosen);
         floor.tags = roomTags(map, plan, openPlan);

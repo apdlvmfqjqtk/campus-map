@@ -1,5 +1,5 @@
 import { METRES } from './campus.js';
-import { bongsoKey, bongsoRooms, bongsoLounge } from './bongso.js';
+import { bongsoKey, bongsoRooms, bongsoLounge, bongsoFloor, layouts, feature } from './bongso.js';
 import { closest, distance, inside } from './paths.js';
 
 // Plan coordinates are metres along the main walls of the original footprint.
@@ -15,6 +15,14 @@ export const types = {
   stairs: ['계단', 'stairs', '#485e70', '#e3ebf2'],
   lift: ['엘리베이터', 'lift', '#7454b1', '#eae3fc'],
   wc: ['화장실', 'toilet', '#9661ae', '#f1e5f8'],
+  lobby: ['출입구 로비', 'door-open', '#007c72', '#daf3ed'],
+  recess: ['개방형 휴게 공간', 'sofa', '#4c7834', '#e2f3d6'],
+  dining: ['식사 공간', 'dining', '#a44d24', '#ffe3d2'],
+  canteen: ['식당', 'dining', '#a4631c', '#fff0ce'],
+  parcel: ['택배보관실', 'box', '#865b37', '#fae6ce'],
+  gym: ['체력단련실', 'gym', '#ad3747', '#ffe1e6'],
+  laundry: ['세탁실', 'laundry', '#206aa8', '#def0ff'],
+  service: ['관리 공간', 'building-2', '#53677d', '#e7eaee'],
   wall: ['벽', 'stretch-horizontal', '#334557', '#485965'],
 };
 export const sides = { none: '없음', top: '위쪽', bottom: '아래쪽', left: '왼쪽', right: '오른쪽' };
@@ -272,6 +280,11 @@ export function validatePlan(data, p, level) {
     const issue = problem(r, poly, rooms, -1, 0.001);
     if (issue) throw Error(issue);
     const clean = room(r.kind, r.x, r.y, r.w, r.h, r.no, r.name, r.door, r.at);
+    if (r.kind === 'dorm' && r.layout !== undefined) {
+      if (typeof r.layout !== 'string' || !Object.hasOwn(layouts, r.layout))
+        throw Error('사생실 유형을 확인하세요.');
+      clean.layout = r.layout;
+    }
     if (r.kind === 'lounge') {
       if (r.open !== undefined) {
         if (typeof r.open !== 'boolean' || ![r.fridges, r.microwaves].every(validCount))
@@ -305,13 +318,8 @@ const validCount = (n) => Number.isInteger(n) && n >= 0 && n <= 6;
 export function defaultPlan(p, level) {
   const key = keyOf(p, level);
   if (key === sampleKey) return example();
-  if (key === bongsoKey) {
-    const rooms = bongsoRooms.map(({ kind, x, y, w, h, no }) => {
-      const r = room(kind, x, y, w, h, no);
-      return kind === 'lounge' ? { ...r, ...bongsoLounge } : r;
-    });
-    return { ...blank(p, level), rooms };
-  }
+  if (p.id === 'c28' && levels(p).includes(level))
+    return { ...blank(p, level), rooms: bongsoFloor(level, room) };
   return null;
 }
 const plans = new Map();
@@ -357,21 +365,39 @@ export function searchIndoor(p, query) {
   const short = name.replace(/학사$/, '');
   if (p.type === 'dorm' && query.startsWith(short) && !query.startsWith(name))
     query = name + query.slice(short.length);
-  for (const level of levels(p)) {
+  // Keep existing unfloored dormitory searches on the residential levels.
+  const floors = p.id === 'c28' ? ['2F', '3F', '4F', '5F', '1F', 'B1'] : levels(p);
+  for (const level of floors) {
     const plan = getPlan(p, level);
     if (!plan?.rooms.length) continue;
-    const floorNames = [level.toLowerCase(), level.replace(/^(\d+)F$/, '$1층')];
-    const prefix = floorNames.map((f) => name + f).find((s) => query.startsWith(s));
+    const floorNames = [
+      level.toLowerCase(),
+      level.replace(/^(\d+)F$/, '$1층').replace(/^B(\d+)$/, '지하$1층'),
+    ];
+    const prefix = floorNames.flatMap((f) => [name + f, f]).find((s) => query.startsWith(s));
     if (prefix === query) return { plan, level, index: -1, item: plan.example ? '예시 도면' : '실내 지도' };
     const term = prefix ? query.slice(prefix.length) : query;
+    const extra = plan.rooms.findIndex((r) => feature(plan.key, r) === 'extra');
+    if (prefix && extra >= 0 && /^(414호)?(추가)?전자(레인|렌)지$/.test(term))
+      return { plan, level, index: extra };
     const index = plan.rooms.findIndex((r) => {
       const number = r.no && !r.no.endsWith('호') ? r.no + '호' : r.no;
       const terms = [r.no, number, r.name, labelOf(r), number + r.name];
       if (r.kind === 'lounge' && r.fridges) terms.push('냉장고', '음료 냉장고', '술병 냉장고');
       if (r.kind === 'lounge' && r.microwaves) terms.push('전자레인지', '전자렌지');
-      return terms.some(
-        (txt) => (prefix ? norm(txt) : name + norm(txt)).includes(term)
-      );
+      if (r.kind === 'gym') terms.push('헬스장');
+      if (r.kind === 'lobby') terms.push('출입문', '현관');
+      if (r.kind === 'dorm') terms.push('생활실', layouts[r.layout] || '');
+      if (r.kind === 'laundry') terms.push('세탁기', '건조기');
+      if (r.kind === 'dining' || r.kind === 'canteen') terms.push('전자레인지', '전자렌지', '식당');
+      if (p.id === 'c28' && r.kind === 'stairs')
+        terms.push(r.x === 19.5 ? '엘리베이터 앞 계단' : '다른 라인 계단');
+      const station = feature(plan.key, r);
+      if (station === 'cleaning') terms.push('청소칸');
+      if (['water', 'waterWest', 'bins', 'dim', 'extra'].includes(station)) terms.push('정수기');
+      if (station === 'extra') terms.push('추가 전자레인지', '414호 정수기', '414호 전자레인지');
+      if (['sorting', 'bins', 'dim'].includes(station)) terms.push('분리수거', '휴지통');
+      return terms.some((txt) => (prefix ? norm(txt) : name + norm(txt)).includes(term));
     });
     if (index >= 0) return { plan, level, index };
   }

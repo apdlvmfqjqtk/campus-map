@@ -1,5 +1,8 @@
 // Lucide icons. License in vendor/lucide-license.txt
 const paths = {
+  laundry: '<rect x="4" y="2" width="16" height="20" rx="2"/><circle cx="12" cy="13.5" r="5"/><path d="M8 5.5h.1m3 0h.1M8 14q2-2 4 0t4 0"/>',
+  gym: '<path d="m5 9 10 10M9 5l10 10M4 7l3-3m10 16 3-3M2 5l3-3m14 20 3-3M9 13l4-4m-2 6 4-4"/>',
+  dining: '<path d="M4 3v6q0 3 3 3t3-3V3M7 3v18m11 0V3q-4 2-4 10h4"/>',
   parking: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M10 17V7.5h3a3 3 0 0 1 0 6h-3"/>',
   charging: '<path d="M14.5 2 4 14h7l-1.5 8L20 10h-7z" fill="currentColor" stroke-width="1.4"/>',
   accessible: '<circle cx="9" cy="4" r="1.7"/><path d="m9 8 1 6h6l3 6 2-1M10 10h5M6 11a5.6 5.6 0 1 0 7.5 7"/>',
