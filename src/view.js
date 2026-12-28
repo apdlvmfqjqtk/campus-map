@@ -5,6 +5,7 @@ import { build } from './model.js';
 import { frontViews } from './landmarks.js';
 import { getPlan, frameOf, types } from './indoor.js';
 import { makeInterior, disposeInterior, roomTags } from './indoor-model.js';
+import { loungeItems } from './lounge.js';
 import { icon } from './icons.js';
 import { entryBearing } from './entrances.js';
 
@@ -190,12 +191,17 @@ export function createView(select, notify, openPlan, openEntry) {
       ctx.translate(...frame.origin);
       ctx.rotate(frame.angle);
       ctx.scale(1 / METRES, 1 / METRES);
+      const open = floor.plan.rooms.some((r) => r.kind === 'lounge' && r.open);
       for (const r of floor.plan.rooms) {
         ctx.fillStyle = types[r.kind][3];
         ctx.strokeStyle = '#435c6c';
         ctx.lineWidth = 0.2;
         ctx.fillRect(r.x, r.y, r.w, r.h);
-        ctx.strokeRect(r.x, r.y, r.w, r.h);
+        if (!r.open && !(open && r.kind === 'hall')) ctx.strokeRect(r.x, r.y, r.w, r.h);
+        for (const item of loungeItems(r)) {
+          ctx.fillStyle = item.kind === 'fridge' ? '#19617c' : '#97511b';
+          ctx.fillRect(item.x, item.y, item.w, item.h - 0.025);
+        }
       }
       ctx.restore();
     }

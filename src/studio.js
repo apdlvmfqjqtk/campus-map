@@ -262,9 +262,12 @@ export function createStudio(campuses, onClose) {
     el('state').textContent = dirty() ? '저장되지 않음' : storedPlan(p, level) ? '저장됨' : '';
     const posted = !dirty() && !storedPlan(p, level) && !plan.example && plan.rooms.length;
     el('warning').hidden = !plan.example && !posted;
+    const current = selected();
     el('warning').querySelector('span').textContent = plan.example
       ? '예시 도면 · 실제 배치와 다릅니다'
-      : '게시 안내도 기준 · 치수 추정 · 출입문 미확인';
+      : current?.kind === 'lounge' && current.open
+        ? `개방형 휴게실 · 냉장고 ${current.fridges}대 · 전자레인지 ${current.microwaves}대`
+        : '게시 안내도 기준 · 치수 추정 · 출입문 미확인';
     el('undo').disabled = !undo.length;
     el('redo').disabled = !redo.length;
   }
@@ -539,9 +542,21 @@ export function createStudio(campuses, onClose) {
   }
   el('2d').onclick = () => switchMode(false);
   el('3d').onclick = () => switchMode(true);
+  function focusLounge(use3D) {
+    const r = selected();
+    if (r?.kind !== 'lounge') return;
+    if (use3D !== three) switchMode(use3D);
+    if (three) return model.focusLounge(index);
+    fit();
+    zoom = clamp(Math.min(area.clientWidth / (r.w + 3), area.clientHeight / (r.h + 3)) / scale, 1, 14);
+    coords();
+    offsetX = (frame.w / 2 - r.x - r.w / 2) * scale;
+    offsetY = (frame.h / 2 - r.y - r.h / 2) * scale;
+    draw();
+  }
   new ResizeObserver(() => {
     if (dialog.open && plan) {
-      if (three) model.reset();
+      if (three) model.resize();
       else draw();
     }
   }).observe(area);
@@ -589,7 +604,11 @@ export function createStudio(campuses, onClose) {
         };
       return;
     }
-    const doorAllowed = !['hall', 'wall'].includes(r.kind);
+    const lounge = r.kind === 'lounge';
+    const doorAllowed = !['hall', 'wall'].includes(r.kind) && !(lounge && r.open);
+    const units = (key, title) => `<label>${title}<select id="ed-${key}" data-prop="${key}">${opts(
+      Array.from({ length: 7 }, (_, n) => [n, n + '대']), r[key] ?? 0
+    )}</select></label>`;
     const num = (id, name, value, min = 0) =>
       `<label>${name}<span class="ed-number"><input id="ed-${id}" data-prop="${id}" aria-label="${name}" type="number" min="${min}" step="${r.kind === 'wall' ? 0.1 : 0.5}" value="${value}"><small>m</small></span></label>`;
     panel.innerHTML = `<div class="ed-section-title">공간 속성<div>${button('duplicate', 'copy', '공간 복제')}${button('delete', 'trash-2', '공간 삭제')}</div></div>
@@ -600,6 +619,14 @@ export function createStudio(campuses, onClose) {
         )}</select></label>
         <label>호수<input id="ed-no" maxlength="14" placeholder="예: 305" value="${esc(r.no)}"></label>
         <label class="ed-wide">공간 이름<input id="ed-name" maxlength="36" placeholder="공간 이름" value="${esc(r.name)}"></label>
+        ${lounge ? `
+          <label class="ed-wide">휴게실 구조<select id="ed-open" data-prop="open">
+            ${opts([['open', '개방형 · 복도와 연결'], ['closed', '독립형 · 벽 있음']], r.open ? 'open' : 'closed')}
+          </select></label>
+          ${units('fridges', '음료 냉장고')}${units('microwaves', '전자레인지')}
+          <button id="ed-lounge-plan">${icon('plan',16)}2D 확대</button>
+          <button id="ed-lounge-model">${icon('box',16)}3D 확대</button>
+          <small class="ed-wide">기기 크기와 배치는 추정입니다.</small>` : ''}
         ${num('w', '가로', r.w, r.kind === 'wall' ? 0.2 : 1)}${num('h', '세로', r.h, r.kind === 'wall' ? 0.2 : 1)}
         ${num('x', '왼쪽 위치', r.x)}${num('y', '위쪽 위치', r.y)}
         ${
@@ -611,6 +638,10 @@ export function createStudio(campuses, onClose) {
       </div>`;
     el('delete').onclick = remove;
     el('duplicate').onclick = copy;
+    if (lounge) {
+      el('lounge-plan').onclick = () => focusLounge(false);
+      el('lounge-model').onclick = () => focusLounge(true);
+    }
     panel.querySelectorAll('[data-prop]').forEach(
       (input) =>
         (input.onchange = () => {
@@ -636,6 +667,15 @@ export function createStudio(campuses, onClose) {
           if (prop === 'kind') {
             if (r.name === types[r.kind][0]) next.name = types[next.kind][0];
             if (['wall', 'hall'].includes(next.kind)) next.door = 'none';
+            delete next.open;
+            delete next.fridges;
+            delete next.microwaves;
+          }
+          if (['open', 'fridges', 'microwaves'].includes(prop)) {
+            next.open = prop === 'open' ? value === 'open' : !!r.open;
+            next.fridges = Number(next.fridges ?? 0);
+            next.microwaves = Number(next.microwaves ?? 0);
+            if (next.open) next.door = 'none';
           }
           const issue = problem(next, frame.poly, plan.rooms, index);
           if (issue) {
@@ -901,6 +941,12 @@ export function createStudio(campuses, onClose) {
   };
   return {
     scan,
+    openLounge(building, floor) {
+      const i = getPlan(building, floor)?.rooms.findIndex((r) => r.kind === 'lounge') ?? -1;
+      dialog.showModal();
+      load(building, floor, i);
+      if (i >= 0) focusLounge(true);
+    },
     open(building, floor, roomIndex) {
       if (!building?.levels) building = buildings.find((b) => b.id === 'c3');
       if (!levels(building).includes(floor)) floor = initial(building);

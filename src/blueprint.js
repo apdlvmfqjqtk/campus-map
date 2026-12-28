@@ -1,5 +1,6 @@
 import { types, doorInfo, labelOf } from './indoor.js';
 import { icon } from './icons.js';
+import { loungeItems } from './lounge.js';
 
 export function escapeText(value) {
   return String(value).replace(
@@ -23,9 +24,38 @@ function door(r) {
     <path d="M0 0v${span}" stroke="#475c6b" stroke-width=".2"/></g>`;
 }
 
+function loungeSymbols(r, k) {
+  const items = loungeItems(r);
+  const free = items.length ? Math.min(...items.map((item) => item.x)) - r.x : r.w;
+  const letters = [...r.name];
+  const vertical = free * k < (letters.length + 1) * 16;
+  const size = Math.min(16 / k, free * 0.56, (r.h - 0.2) / Math.max(1, letters.length * 1.2));
+  const title = vertical
+    ? letters.map((c, i) => `<tspan x="0" y="${(i - (letters.length - 1) / 2) * 1.2 * size}">${escapeText(c)}</tspan>`).join('')
+    : escapeText(r.name);
+  let svg = size * k < 7 ? '' :
+    `<text transform="translate(${r.x + free / 2} ${r.y + r.h / 2})"
+      font-weight="700" fill="#35682f" font-size="${size}">${title}</text>`;
+  for (const { kind, x, y, w, h } of items) {
+    const fridge = kind === 'fridge';
+    const title = fridge ? '음료 냉장고' : '전자레인지';
+    const color = fridge ? '#19617c' : '#97511b';
+    const label = fridge ? '냉장고' : '전자레인지';
+    const font = Math.min(14 / k, 0.9 * w / label.length, h * 0.4);
+    svg += `<g data-appliance="${kind}" transform="translate(${x} ${y})">
+      <title>${title}</title>
+      <rect width="${w}" height="${h}" rx="0.04" fill="${fridge ? '#c8e7f5' : '#ffe5bc'}" stroke="${color}" stroke-width=".035"/>
+      <rect x="0" y="${h*0.08}" width="${w*0.09}" height="${h*0.84}" rx=".015" fill="${color}"/>
+      ${font*k >= 8 ? `<text x="${w*0.55}" y="${h/2}" font-weight="650" font-size="${font}" fill="${color}">${label}</text>` : ''}
+    </g>`;
+  }
+  return svg;
+}
+
 function label(r, k) {
   const { x, y, w, h, kind } = r;
   if (kind === 'wall') return '';
+  if (kind === 'lounge' && (r.open || r.fridges || r.microwaves)) return loungeSymbols(r, k);
   const [, symbol, tone] = types[kind],
     cx = x + w / 2,
     cy = y + h / 2;
@@ -82,7 +112,9 @@ export function blueprint(frame, plan, index, k, invalid, reference) {
     const active = i === index,
       wall = kind === 'wall';
     const tone = active ? (invalid ? '#e95241' : '#008361') : '#526577';
-    fill += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${active ? (invalid ? '#ffdfdb' : '#c8f2e1') : types[kind][3]}" fill-opacity="${ref ? 0.56 : 1}" stroke="${kind === 'hall' ? (residence ? 'none' : '#9eafb9') : '#546774'}" stroke-width="${wall ? 0.05 : kind === 'hall' ? 0.1 : 0.255}"/>`;
+    const open = kind === 'lounge' && r.open;
+    const edge = open || (kind === 'hall' && residence) ? 'none' : kind === 'hall' ? '#9eafb9' : '#546774';
+    fill += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${active ? (invalid ? '#ffdfdb' : '#c8f2e1') : types[kind][3]}" fill-opacity="${ref ? 0.56 : 1}" stroke="${edge}" stroke-width="${wall ? 0.05 : kind === 'hall' ? 0.1 : 0.255}"/>`;
     if (kind === 'stairs') {
       for (let j = 1; j < 11; j++) {
         fill += `<path d="M${x + 0.2} ${y + (h * j) / 11}h${w - 0.4}" stroke="#b6c5d1" stroke-width=".09"/>`;
@@ -98,10 +130,10 @@ export function blueprint(frame, plan, index, k, invalid, reference) {
           }
       }
     }
-    doors += door(r);
+    if (!open) doors += door(r);
     labels += `<g aria-label="${escapeText(labelOf(r))}">${label(r, k)}</g>`;
     if (active) {
-      handles = `<rect x="${x}" y="${y}" width="${w}" height="${h}" stroke="${tone}" stroke-width="${2.5 / k}" fill="none"/>`;
+      handles = `<rect x="${x}" y="${y}" width="${w}" height="${h}" stroke="${tone}" stroke-width="${2.5 / k}" fill="none" ${open ? `stroke-dasharray="${6/k} ${4/k}"` : ''}/>`;
       for (const a of [x, x + w])
         for (const b of [y, y + h]) {
           handles += `<rect x="${a - 4 / k}" y="${b - 4 / k}" width="${8 / k}" height="${8 / k}" rx="${1 / k}" fill="#fff" stroke="${tone}" stroke-width="${1.8 / k}"/>`;

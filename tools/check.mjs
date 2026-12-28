@@ -13,6 +13,8 @@ import { snapEntry, validateEntries } from '../src/entrances.js';
 import assert from 'node:assert/strict';
 import { levels, frameOf, example, room, validatePlan, blank, searchIndoor, problem, getPlan } from '../src/indoor.js';
 import { matchBongso } from '../src/bongso.js';
+import { loungeItems } from '../src/lounge.js';
+import { blueprint } from '../src/blueprint.js';
 import { drawingStart, drawInside, tapInside, limitEdit } from '../src/indoor.js';
 import { makeInterior, disposeInterior } from '../src/indoor-model.js';
 import { frontViews, landmark } from '../src/landmarks.js';
@@ -434,6 +436,35 @@ console.log(glocal.length, 'Glocal exteriors, locations and facilities OK');
   assert.equal(bend.x + bend.w, upper.x + upper.w);
   assert.equal(bend.y + bend.h, lower.y);
   assert.equal(bend.x, lower.x);
+  const lounge = rooms.find((r) => r.kind === 'lounge');
+  assert(lounge.open && lounge.x === bend.x + bend.w && lounge.y + lounge.h === lower.y);
+  const items = loungeItems(lounge);
+  assert.deepEqual(items.map((item) => item.kind), ['fridge','fridge','fridge','microwave','microwave']);
+  for (const [i, item] of items.entries()) {
+    assert(item.x >= lounge.x + 1 && item.x + item.w <= lounge.x + lounge.w);
+    assert(item.y >= lounge.y && item.y + item.h <= lounge.y + lounge.h);
+    if (i) assert(item.y >= items[i-1].y + items[i-1].h - 1e-8);
+  }
+  for (const term of ['냉장고','봉소 전자렌지','봉소학사 2층 전자레인지'])
+    assert.equal(rooms[searchIndoor(residence, term).index], lounge);
+  const svg = blueprint(frameOf(residence), plan, -1, 88);
+  assert.equal(svg.match(/data-appliance="fridge"/g).length,3);
+  assert.equal(svg.match(/data-appliance="microwave"/g).length,2);
+  const legacy = room('lounge',lounge.x,lounge.y,lounge.w,lounge.h);
+  const clean = (r) => validatePlan({...plan,rooms:[r]},residence,'2F').rooms[0];
+  assert.deepEqual(clean(legacy), lounge);
+  assert.equal(clean({ ...lounge, open: false }).open, false);
+  assert.throws(()=>clean({...lounge,fridges:-1}));
+  assert.throws(()=>clean({...lounge,microwaves:1.5}));
+  const isolated = makeInterior(residence,{rooms:[lounge]});
+  const mesh = isolated.children.find(o=>o.isInstancedMesh);
+  for(let i=0;i<mesh.count;i++) {
+    const m = mesh.instanceMatrix.array.subarray(i*16, i*16+16);
+    if(m[13]<0.1) continue; // The floor slab covers the entire open lounge.
+    assert(m[12]-m[0]/2>lounge.x+1 && m[12]+m[0]/2<=lounge.x+lounge.w);
+    assert(m[14]-m[10]/2>=lounge.y && m[14]+m[10]/2<lounge.y+lounge.h);
+  }
+  disposeInterior(isolated);
   assert(rooms.every((r) => r.door === 'none'));
   const byRow = (y) => rooms.filter((r) => r.kind === 'dorm' && r.y === y)
     .sort((a,b)=>a.x-b.x).map((r)=>r.no).join(' ');

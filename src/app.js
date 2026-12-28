@@ -733,10 +733,13 @@ async function init() {
   setupWalkReview(campuses.ns);
   if (location.hash === '#indoor' || location.hash === '#scan') indoors();
   if (location.hash === '#scan') studio.scan();
-  const floorLink = location.hash.match(/^#indoor\/([a-z]\d+)\/(\d+F|B\d+|L)$/);
+  const floorLink = location.hash.match(/^#indoor\/([a-z]\d+)\/(\d+F|B\d+|L)(\/lounge)?$/);
   if (floorLink) {
     const building = Object.values(campuses).flatMap((c) => c.places).find((p) => p.id === floorLink[1]);
-    if (building?.levels && levels(building).includes(floorLink[2])) studio.open(building, floorLink[2], -1);
+    if (building?.levels && levels(building).includes(floorLink[2])) {
+      if (floorLink[3]) studio.openLounge(building, floorLink[2]);
+      else studio.open(building, floorLink[2], -1);
+    }
   }
   if (location.hash === '#parking') switchTab('parking');
   requestAnimationFrame(() => ($('#loading').hidden = true));

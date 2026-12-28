@@ -2,6 +2,7 @@ import * as T from '../vendor/three.module.min.js';
 import { METRES } from './campus.js';
 import { types, doorInfo, frameOf } from './indoor.js';
 import { inside } from './paths.js';
+import { furnishLounge } from './lounge.js';
 
 export function disposeInterior(group) {
   group.removeFromParent();
@@ -56,6 +57,11 @@ export function makeInterior(p, plan, selected = -1, inCampus = false) {
     }
     box(chosen ? '#9fe6cd' : types[kind][3], cx, 0.064, cz, w, 0.108, d);
     if (kind === 'hall') return;
+    if (kind === 'lounge') {
+      furnishLounge(r, box);
+      // The adjacent lift and dorm provide the back walls. Keep both hall edges open.
+      if (r.open) return;
+    }
     const gap = doorInfo(r);
     for (const side of ['top', 'bottom', 'left', 'right']) {
       const along = side === 'top' || side === 'bottom';
@@ -126,7 +132,7 @@ export function makeInterior(p, plan, selected = -1, inCampus = false) {
           1.36,
           d * 0.39
         );
-    } else if ((kind === 'office' || kind === 'lounge') && Math.min(w, d) > 3) {
+    } else if ((kind === 'office' || (kind === 'lounge' && !r.fridges && !r.microwaves)) && Math.min(w, d) > 3) {
       box(kind === 'office' ? '#d3a774' : '#91ba67', cx, 0.55, cz, w * 0.55, 0.9, d * 0.28);
       box('#91a5b4', cx, 0.45, cz + d * 0.25, w * 0.32, 0.65, d * 0.14);
     }
@@ -181,6 +187,7 @@ export function preview3D(canvas, select) {
     fit = 1,
     panX = 0,
     panY = 0,
+    target,
     tags,
     selected;
   function draw() {
@@ -194,23 +201,25 @@ export function preview3D(canvas, select) {
       renderer.setSize(w, h, false);
     const c = Math.cos(angle),
       s = Math.sin(angle),
-      x = frame.w / 2,
-      z = frame.h / 2;
+      x = target?.x ?? frame.w / 2,
+      y = target?.y ?? 0,
+      z = target?.z ?? frame.h / 2;
     const scale = fit * zoom;
     camera.left = (-w / 2 - panX) / scale;
     camera.right = (w / 2 - panX) / scale;
     camera.top = (h / 2 + panY) / scale;
     camera.bottom = (-h / 2 + panY) / scale;
     camera.updateProjectionMatrix();
-    camera.position.set(x + 400 * s * Math.cos(tilt), 400 * Math.sin(tilt), z + 400 * c * Math.cos(tilt));
-    camera.lookAt(x, 0, z);
+    camera.position.set(x + 400 * s * Math.cos(tilt), y + 400 * Math.sin(tilt), z + 400 * c * Math.cos(tilt));
+    camera.lookAt(x, y, z);
     renderer.render(scene, camera);
     tags.update((x, y) => {
       const v = new T.Vector3(x, 0.5, y).project(camera);
       return [((1 + v.x) * w) / 2, ((1 - v.y) * h) / 2];
-    }, selected);
+    }, selected, !!target && scale > 45);
   }
   function reset() {
+    target = null;
     angle = -0.29;
     tilt = 0.92;
     zoom = 1;
@@ -219,6 +228,16 @@ export function preview3D(canvas, select) {
       (canvas.clientWidth - 42) / (frame.w + 0.28 * frame.h),
       (canvas.clientHeight - 40) / (0.83 * frame.h + 0.25 * frame.w)
     );
+    draw();
+  }
+  function focusLounge(index) {
+    const r = plan.rooms[index];
+    if (r?.kind !== 'lounge') return;
+    target = { x: r.x + r.w - 0.62, y: 1, z: r.y + r.h / 2, index };
+    angle = -1.26;
+    tilt = 0.57;
+    panX = panY = 0;
+    zoom = Math.min(18, canvas.clientWidth / (r.h + 1.9) / fit, canvas.clientHeight / 3.9 / fit);
     draw();
   }
   function update(p, data, index, first) {
@@ -244,11 +263,11 @@ export function preview3D(canvas, select) {
     sun.shadow.camera.updateProjectionMatrix();
     sun.shadow.normalBias = 0.04;
     renderer.shadowMap.needsUpdate = true;
-    if (first) reset();
+    if (first || (target && (target.index !== selected || data.rooms[selected]?.kind !== 'lounge'))) reset();
     else draw();
   }
   function magnify(factor, x = 0, y = 0) {
-    const next = Math.min(8, Math.max(0.5, zoom * factor));
+    const next = Math.min(18, Math.max(0.5, zoom * factor));
     panX += (x - panX) * (1 - next / zoom);
     panY += (y - panY) * (1 - next / zoom);
     zoom = next;
@@ -347,6 +366,11 @@ export function preview3D(canvas, select) {
   return {
     update,
     reset,
+    focusLounge,
+    resize() {
+      if (target) focusLounge(target.index);
+      else reset();
+    },
     magnify,
     clear() {
       if (group) disposeInterior(group);
@@ -378,7 +402,9 @@ export function roomTags(host, plan, onSelect) {
   }
   return {
     remove: () => overlay.remove(),
-    update(project, selected = -1) {
+    update(project, selected = -1, hide = false) {
+      overlay.hidden = hide;
+      if (hide) return;
       const used = [];
       for (const { tag, i, x, y, w } of items) {
         const [left, top] = project(x, y);

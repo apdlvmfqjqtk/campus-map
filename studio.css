@@ -542,6 +542,15 @@ body.night #studio {
 .ed-wide {
   grid-column: span 2;
 }
+#studio :is(#ed-lounge-plan, #ed-lounge-model) {
+  color: var(--accent);
+  background: var(--tint);
+}
+.ed-form small.ed-wide {
+  color: var(--sub);
+  margin-top: -6px;
+  font-size: 12px;
+}
 .ed-form :is(select, input) {
   margin-top: 7px;
   display: block;

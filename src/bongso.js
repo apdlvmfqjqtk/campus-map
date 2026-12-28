@@ -33,6 +33,8 @@ cells.push(
 const columns = [0.5, 3.5, 7, 10, 13, 16.5, 19.5, 24, 27.5, 31, 34.5, 38, 41.5, 45, 48.5, 52];
 const col = (i) => (i === 6.5 ? 22 : columns[i]);
 const center = [0.5, 6.5, 9.5, 13.5, 16.5, 23];
+// Layout and counts supplied by the user. Appliance positions are illustrative.
+export const bongsoLounge = { open: true, fridges: 3, microwaves: 2 };
 // The middle row is level in the diagram but deeper on both sides of the bend.
 export const bongsoRooms = cells.map(({ x, y, w, h, kind, no }) => {
   const top = y === 2 && x >= 7 ? 6.5 : center[y];

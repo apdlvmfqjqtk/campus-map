@@ -1,5 +1,5 @@
 import { METRES } from './campus.js';
-import { bongsoKey, bongsoRooms } from './bongso.js';
+import { bongsoKey, bongsoRooms, bongsoLounge } from './bongso.js';
 import { closest, distance, inside } from './paths.js';
 
 // Plan coordinates are metres along the main walls of the original footprint.
@@ -271,7 +271,20 @@ export function validatePlan(data, p, level) {
     // Preserve the 1 mm tolerance of existing plans along rounded GLB walls.
     const issue = problem(r, poly, rooms, -1, 0.001);
     if (issue) throw Error(issue);
-    rooms.push(room(r.kind, r.x, r.y, r.w, r.h, r.no, r.name, r.door, r.at));
+    const clean = room(r.kind, r.x, r.y, r.w, r.h, r.no, r.name, r.door, r.at);
+    if (r.kind === 'lounge') {
+      if (r.open !== undefined) {
+        if (typeof r.open !== 'boolean' || ![r.fridges, r.microwaves].every(validCount))
+          throw Error('휴게실 설비 수량을 확인하세요.');
+        Object.assign(clean, { open: r.open, fridges: r.fridges, microwaves: r.microwaves });
+        if (clean.open) clean.door = 'none';
+      } else if (data.key === bongsoKey && r.door === 'none' && r.name === types.lounge[0] && !r.no) {
+        // Upgrade just the original untouched room in pre-equipment local plans.
+        const original = bongsoRooms.find((s) => s.kind === 'lounge');
+        if (['x', 'y', 'w', 'h'].every((key) => original[key] === r[key])) Object.assign(clean, bongsoLounge);
+      }
+    }
+    rooms.push(clean);
   }
   return { version: 1, key: data.key, example: data.example, rooms };
 }
@@ -288,11 +301,17 @@ export function oldBanyaPlan(p, level) {
     return null;
   }
 }
+const validCount = (n) => Number.isInteger(n) && n >= 0 && n <= 6;
 export function defaultPlan(p, level) {
   const key = keyOf(p, level);
   if (key === sampleKey) return example();
-  if (key === bongsoKey)
-    return { ...blank(p, level), rooms: bongsoRooms.map(({ kind, x, y, w, h, no }) => room(kind, x, y, w, h, no)) };
+  if (key === bongsoKey) {
+    const rooms = bongsoRooms.map(({ kind, x, y, w, h, no }) => {
+      const r = room(kind, x, y, w, h, no);
+      return kind === 'lounge' ? { ...r, ...bongsoLounge } : r;
+    });
+    return { ...blank(p, level), rooms };
+  }
   return null;
 }
 const plans = new Map();
@@ -347,7 +366,10 @@ export function searchIndoor(p, query) {
     const term = prefix ? query.slice(prefix.length) : query;
     const index = plan.rooms.findIndex((r) => {
       const number = r.no && !r.no.endsWith('호') ? r.no + '호' : r.no;
-      return [r.no, number, r.name, labelOf(r), number + r.name].some(
+      const terms = [r.no, number, r.name, labelOf(r), number + r.name];
+      if (r.kind === 'lounge' && r.fridges) terms.push('냉장고', '음료 냉장고', '술병 냉장고');
+      if (r.kind === 'lounge' && r.microwaves) terms.push('전자레인지', '전자렌지');
+      return terms.some(
         (txt) => (prefix ? norm(txt) : name + norm(txt)).includes(term)
       );
     });
